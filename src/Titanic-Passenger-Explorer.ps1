@@ -149,7 +149,7 @@ function Test-DarkLook {
     }
 }
 $script:Dark = Test-DarkLook
-$script:AccentColour = '#1B3A5C'   # Ocean navy (chosen at build time; no colour setting in the app)
+$script:AccentColour = '#3D7EA6'   # Iceberg blue (chosen at build time; no colour setting in the app)
 if ($env:TPE_PREVIEW_ACCENT -match '^#[0-9A-Fa-f]{6}$') { $script:AccentColour = $env:TPE_PREVIEW_ACCENT }
 function Get-Mix([string]$A, [string]$B, [double]$Part) {
     <# Colour A mixed with colour B: Part 0 is all B, 1 is all A. #>
@@ -170,7 +170,7 @@ $script:Palette = if ($script:Dark) {
        Field = '#FFFFFF'; Good = '#1E8A57'; Warn = '#9A5B00'; Bad = '#B3261E'; Gold = '#B7791F' }
 }
 foreach ($k in $tint.Keys) { $script:Palette[$k] = $tint[$k] }
-$script:Palette['Fill'] = if ($script:Dark) { $script:Palette.Accent } else { $script:AccentColour }   # ticked boxes and progress bars
+$script:Palette['Fill'] = $script:AccentColour   # buttons, ticks and bars: the full colour in both looks, so white text on it stays readable
 $script:BrushConv = New-Object Windows.Media.BrushConverter
 function Get-Brush([string]$Key) { return $script:BrushConv.ConvertFromString($script:Palette[$Key]) }
 
