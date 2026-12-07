@@ -15,6 +15,7 @@ First release.
 - Narrow it down by class, port or lifeboat (each with its survival rate), survived or lost, women or men, and age; Clear all; sort by surname, class, age or fare.
 - Passenger details: fate, boarding port and date, fare in pounds and in pounds, shillings and pence, cabin, family aboard, and everyone else on the same ticket (click to go to them).
 - Stats: survival as bars by class, women and men, age, class and sex, and port, for whoever is picked (Ctrl+T).
-- My people: stars and notes, saved as you type.
-- Export the people shown, everyone or your people as a spreadsheet; back up and restore your stars and notes.
+- My people: stars and notes, saved as you type, and your own picture of anyone (copied into the app's folder).
+- Photos from Wikimedia Commons for the 99 passengers who have one, found through Wikidata (1,066 passengers matched), fetched when first looked at and kept for offline use, with the photographer, licence and a link to the Commons page. A Settings tick turns it off.
+- Export the people shown, everyone or your people as a spreadsheet; back up and restore your stars, notes and pictures.
 - Light, dark or the same as Windows, slim scroll bars, Help (F1) and About.

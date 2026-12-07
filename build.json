@@ -15,7 +15,8 @@
       "README.md": "README.md",
       "CHANGELOG.md": "CHANGELOG.md",
       "LICENSE": "LICENSE",
-      "data\\titanic3.csv": "data\\titanic3.csv"
+      "data\\titanic3.csv": "data\\titanic3.csv",
+      "data\\wikidata.json": "data\\wikidata.json"
     },
     "Shortcut": "New-TitanicPassengerExplorerShortcut.ps1"
   }

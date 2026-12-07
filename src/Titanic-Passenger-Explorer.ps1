@@ -116,6 +116,7 @@ function Get-AppSetting {
         Look    = 'Light'    # Light, Dark or System
         Sort    = 'Name'     # Name, Class, Age, Fare
         View    = 'List'     # List or Stats
+        Photos  = 'True'     # look up passengers' photos on Wikimedia Commons
         Window  = ''         # where the window was last: left,top,width,height,maximised
     }
     if (Test-Path -LiteralPath $script:SettingsPath) {
@@ -557,23 +558,28 @@ The list on the left narrows it to one class, one port (Southampton, Cherbourg o
 A PASSENGER'S DETAILS
 Pick someone to see everything the list says about them: what happened to them, their class, age, where and when they boarded, their ticket and fare (in pounds and in the old money of the time: pounds, shillings and pence), their cabin if it's known, the family they had aboard and who else was on the same ticket. Click a name under On the same ticket to go to that person.
 
-MY PEOPLE: STARS AND NOTES
-Click the star on a row (or press Space) to star someone, for example a relative or someone from your town. Notes are saved as you type. Starred people and people with notes are in the My people tab.
+MY PEOPLE: STARS, NOTES AND PICTURES
+Click the star on a row (or press Space) to star someone, for example a relative or someone from your town. Notes are saved as you type.
+The passenger list has no photos, so you can add your own: pick someone and click Add a picture... (or the round outline next to their name), then choose a photo from your PC, such as one from a family album or one you're allowed to use. The top middle of it is shown in a circle, in the details and in the list. Clear picture takes it off. Your copy is kept in the app's own folder, so moving or deleting the original doesn't matter.
+Starred people, people with notes and people with pictures are in the My people tab.
+
+PHOTOS FROM WIKIMEDIA COMMONS
+About 1,066 passengers are linked to Wikidata, and about a hundred of them have a photo on Wikimedia Commons, mostly well-known first-class passengers. When you pick one, the app fetches the photo (once; it's kept on this PC) and shows it with its author and licence; click that line to open the photo's page. Only the passenger's Wikidata number and the photo's name are sent, nothing about you. A picture of your own always comes first. Settings can turn the online photos off; without the internet the app works just the same, only without them.
 
 STATS
 Stats (Ctrl+T) shows how many survived, drawn as bars: everyone, by class, women and men, by age, class and sex together, and by port. It counts the people picked on the left and with the find boxes and filters, so you can see, say, the survival of third-class passengers from Queenstown. Show list goes back.
 
 EXPORT AND BACKUPS
-Export... saves the people shown, everyone, or just your people as a spreadsheet (CSV, opens in Excel). Backup... saves your stars and notes as one zip file, and Restore a backup puts one back (what you had is saved first in the Backups folder, just in case).
+Export... saves the people shown, everyone, or just your people as a spreadsheet (CSV, opens in Excel). Backup... saves your stars, notes and pictures as one zip file, and Restore a backup puts one back (what you had is saved first in the Backups folder, just in case).
 
 SETTINGS
-Settings has the look: Light, Dark or the same as Windows (used from the next start). Settings stays open after Save; Close shuts it.
+Settings has the look (Light, Dark or the same as Windows, used from the next start) and the online photos on or off. Settings stays open after Save; Close shuts it.
 
 ABOUT THE PASSENGER LIST
 The list is titanic3 from the Vanderbilt University Department of Biostatistics (data obtained from http://hbiostat.org/data courtesy of the Vanderbilt University Department of Biostatistics). Thomas Cason put it together from Encyclopedia Titanica as it stood in 1999. It covers passengers only, not the crew. Ages, lifeboats and other details are missing for some people, and researchers have corrected some details since 1999. An age shown as "about" was an estimate in the list. Fares are what the whole ticket cost, so people sharing a ticket show the same fare.
 
 WHERE YOUR NOTES ARE KEPT
-Your stars and notes are kept on this PC in %APPDATA%\Titanic Passenger Explorer: notes.json, settings.json and the Backups folder. About shows the full path. Nothing is sent anywhere.
+Your stars, notes and pictures are kept on this PC in %APPDATA%\Titanic Passenger Explorer: notes.json, settings.json, the Pictures folder (your pictures), the Photos folder (photos fetched from Wikimedia Commons) and the Backups folder. About shows the full path. Nothing is sent anywhere.
 '@
 
 function Show-Help {
@@ -708,6 +714,13 @@ function Read-Passengers {
         $script:People.Add($p)
         $script:ById[$p.Id] = $p
     }
+    # Passengers matched to Wikidata (data\wikidata.json: P0001 -> Q-number), for the online photos
+    $script:WikiIds = @{}
+    $wd = Join-Path (Split-Path -Parent $script:DataFile) 'wikidata.json'
+    if (Test-Path -LiteralPath $wd) {
+        try { foreach ($pr in (Get-Content -LiteralPath $wd -Raw -Encoding UTF8 | ConvertFrom-Json).PSObject.Properties) { $script:WikiIds[$pr.Name] = [string]$pr.Value } }
+        catch { Write-AppLog "wikidata.json couldn't be read: $($_.Exception.Message)" }
+    }
     # Who else was on the same ticket
     $script:ByTicket = @{}
     foreach ($p in $script:People) { if ($p.Ticket) { if (-not $script:ByTicket[$p.Ticket]) { $script:ByTicket[$p.Ticket] = New-Object System.Collections.ArrayList }; [void]$script:ByTicket[$p.Ticket].Add($p) } }
@@ -727,7 +740,7 @@ function Read-Notes {
                 $hit = @($script:People | Where-Object { $_.Name -eq "$($v.Name)" })[0]
                 if ($hit) { $id = $hit.Id } else { Write-AppLog "A note for $($v.Name) didn't match anyone on the list; kept as it was." }
             }
-            $script:Marks[$id] = [pscustomobject]@{ Star = [bool]$v.Star; Notes = "$($v.Notes)"; Name = "$($v.Name)" }
+            $script:Marks[$id] = [pscustomobject]@{ Star = [bool]$v.Star; Notes = "$($v.Notes)"; Name = "$($v.Name)"; Picture = $(if ("$($v.Picture)" -match '^[\w.-]+\.png$') { "$($v.Picture)" } else { '' }) }
         }
     } catch {
         Write-AppLog "notes.json couldn't be read: $($_.Exception.Message)"
@@ -741,9 +754,9 @@ function Save-Notes {
     $marks = [ordered]@{}
     foreach ($k in ($script:Marks.Keys | Sort-Object)) {
         $m = $script:Marks[$k]
-        if (-not ($m.Star -or $m.Notes)) { continue }
+        if (-not ($m.Star -or $m.Notes -or $m.Picture)) { continue }
         $nm = if ($script:ById[$k]) { $script:ById[$k].Name } else { $m.Name }
-        $marks[$k] = [ordered]@{ Name = $nm; Star = $m.Star; Notes = $m.Notes }
+        $marks[$k] = [ordered]@{ Name = $nm; Star = $m.Star; Notes = $m.Notes; Picture = $m.Picture }
     }
     $doc = [ordered]@{ App = $script:AppName; Saved = (Get-Date).ToString('s'); Marks = $marks }
     $tmp = "$script:NotesPath.tmp"
@@ -752,11 +765,164 @@ function Save-Notes {
 }
 
 function Get-Mark([string]$Id) {
-    if (-not $script:Marks.ContainsKey($Id)) { $script:Marks[$Id] = [pscustomobject]@{ Star = $false; Notes = ''; Name = '' } }
+    if (-not $script:Marks.ContainsKey($Id)) { $script:Marks[$Id] = [pscustomobject]@{ Star = $false; Notes = ''; Name = ''; Picture = '' } }
     return $script:Marks[$Id]
 }
 function Find-Mark([string]$Id) { if ($script:Marks.ContainsKey($Id)) { return $script:Marks[$Id] }; return $null }
-function Test-Mine($Person) { $m = Find-Mark $Person.Id; return [bool]($m -and ($m.Star -or $m.Notes)) }
+function Test-Mine($Person) { $m = Find-Mark $Person.Id; return [bool]($m -and ($m.Star -or $m.Notes -or $m.Picture)) }
+
+# Pictures: the list has no photos, so you can add your own (a family photo, or one you have the right to use).
+# Each is a small square PNG in the Pictures folder of the data folder; no picture shows a plain outline.
+$script:PicturesDir = Join-Path $script:DataDir 'Pictures'
+$script:PictureCache = @{}
+function Get-PicturePath([string]$Name) { if ($Name) { return (Join-Path $script:PicturesDir $Name) } else { return $null } }
+function Get-PictureBrush([string]$Name) {
+    <# The picture as a brush for a circle, or $null. #>
+    $path = Get-PicturePath $Name
+    if (-not $path -or -not (Test-Path -LiteralPath $path)) { return $null }
+    if ($script:PictureCache.ContainsKey($Name)) { return $script:PictureCache[$Name] }
+    try {
+        $ms = New-Object IO.MemoryStream (, [IO.File]::ReadAllBytes($path))
+        $bi = New-Object Windows.Media.Imaging.BitmapImage
+        $bi.BeginInit(); $bi.CacheOption = 'OnLoad'; $bi.StreamSource = $ms; $bi.EndInit(); $bi.Freeze()
+        $b = [Windows.Media.ImageBrush]::new($bi)   # ::new, not New-Object: a list binding can't use a wrapped brush
+        $b.Stretch = 'UniformToFill'; $b.Freeze()
+        $script:PictureCache[$Name] = $b
+        return $b
+    } catch { Write-AppLog "Picture $Name can't be read: $($_.Exception.Message)"; return $null }
+}
+function New-PictureFile([string]$Source, [string]$Id) {
+    <# Turns any picture (JPG, PNG, BMP, GIF, TIFF) into a 300px square PNG in the Pictures folder: the top middle of it (where a face
+       usually is), the right way up. Returns the new file's name. #>
+    $ms = New-Object IO.MemoryStream (, [IO.File]::ReadAllBytes($Source))
+    $frame = [Windows.Media.Imaging.BitmapFrame]::Create($ms, [Windows.Media.Imaging.BitmapCreateOptions]::None, [Windows.Media.Imaging.BitmapCacheOption]::OnLoad)
+    [Windows.Media.Imaging.BitmapSource]$img = $frame
+    $turn = 0
+    try { switch ([int]$frame.Metadata.GetQuery('/app1/ifd/{ushort=274}')) { 3 { $turn = 180 } 6 { $turn = 90 } 8 { $turn = 270 } } } catch { $turn = 0 }   # no camera turn noted (PNG, BMP and so on)
+    if ($turn) { $img = New-Object Windows.Media.Imaging.TransformedBitmap $img, (New-Object Windows.Media.RotateTransform $turn) }
+    $side = [Math]::Min($img.PixelWidth, $img.PixelHeight)
+    if ($side -lt 1) { throw 'The picture is empty.' }
+    $top = if ($img.PixelHeight -gt $img.PixelWidth) { [int][Math]::Floor(($img.PixelHeight - $side) * 0.2) } else { 0 }   # portrait photos: keep the head
+    $img = New-Object Windows.Media.Imaging.CroppedBitmap $img, (New-Object Windows.Int32Rect ([int][Math]::Floor(($img.PixelWidth - $side) / 2)), $top, $side, $side)
+    if ($side -gt 300) { $k = 300.0 / $side; $img = New-Object Windows.Media.Imaging.TransformedBitmap $img, (New-Object Windows.Media.ScaleTransform $k, $k) }
+    $enc = New-Object Windows.Media.Imaging.PngBitmapEncoder
+    $enc.Frames.Add([Windows.Media.Imaging.BitmapFrame]::Create($img))
+    if (-not (Test-Path -LiteralPath $script:PicturesDir)) { New-Item -ItemType Directory -Path $script:PicturesDir -Force | Out-Null }
+    $name = '{0}-{1}.png' -f $Id, [guid]::NewGuid().ToString('N').Substring(0, 6)
+    $fs = [IO.File]::Create((Get-PicturePath $name))
+    try { $enc.Save($fs) } finally { $fs.Dispose() }
+    return $name
+}
+# ---------------------------------------------------------------------------
+#  Online photos: for passengers matched to Wikidata, the photo (if any) from
+#  Wikimedia Commons, fetched when you pick them and kept in the Photos folder.
+#  Only the passenger's Wikidata number and the photo's file name are sent.
+# ---------------------------------------------------------------------------
+$script:PhotosDir = Join-Path $script:DataDir 'Photos'
+$script:PhotoJobs = @{}
+function Get-ImageBrush([string]$Path) {
+    if (-not $Path -or -not (Test-Path -LiteralPath $Path)) { return $null }
+    if ($script:PictureCache.ContainsKey($Path)) { return $script:PictureCache[$Path] }
+    try {
+        $ms = New-Object IO.MemoryStream (, [IO.File]::ReadAllBytes($Path))
+        $bi = New-Object Windows.Media.Imaging.BitmapImage
+        $bi.BeginInit(); $bi.CacheOption = 'OnLoad'; $bi.StreamSource = $ms; $bi.EndInit(); $bi.Freeze()
+        $b = [Windows.Media.ImageBrush]::new($bi)
+        $b.Stretch = 'UniformToFill'; $b.AlignmentY = 'Top'; $b.Freeze()
+        $script:PictureCache[$Path] = $b
+        return $b
+    } catch { Write-AppLog "Photo $Path can't be read: $($_.Exception.Message)"; return $null }
+}
+
+function Get-OnlinePhoto($Person) {
+    <# The cached Commons photo for a passenger: an object with Path, Artist, Licence and Page; or $null (none, not looked up, or turned off). #>
+    if ($script:Settings.Photos -eq 'False') { return $null }
+    $q = $script:WikiIds[$Person.Id]
+    if (-not $q) { return $null }
+    $j = Join-Path $script:PhotosDir "$q.json"
+    if (-not (Test-Path -LiteralPath $j)) { return $null }
+    try { $o = Get-Content -LiteralPath $j -Raw -Encoding UTF8 | ConvertFrom-Json } catch { return $null }
+    if (-not $o.Image) { return $null }
+    $path = Join-Path $script:PhotosDir ([IO.Path]::GetFileName([string]$o.Image))
+    if (-not (Test-Path -LiteralPath $path)) { return $null }
+    return [pscustomobject]@{ Path = $path; Artist = [string]$o.Artist; Licence = [string]$o.Licence; Page = [string]$o.Page }
+}
+
+function Test-PhotoChecked([string]$Q) {
+    <# Looked up already? A "no photo" answer is asked again after 30 days, in case one has been added. #>
+    $j = Join-Path $script:PhotosDir "$Q.json"
+    if (-not (Test-Path -LiteralPath $j)) { return $false }
+    try { $o = Get-Content -LiteralPath $j -Raw -Encoding UTF8 | ConvertFrom-Json } catch { return $false }
+    if ($o.Image) { return $true }
+    $when = [datetime]::MinValue
+    [void][datetime]::TryParse([string]$o.Checked, $script:Inv, [Globalization.DateTimeStyles]::None, [ref]$when)
+    return ((Get-Date) - $when).TotalDays -lt 30
+}
+
+$script:PhotoWork = {
+    <# Runs in the background: asks Wikidata for the passenger's picture (P18) and Commons for a 300px copy and its credit. #>
+    param([string]$Q, [string]$Dir, [string]$Mock)
+    $out = Join-Path $Dir "$Q.json"
+    $save = { param($o) [IO.File]::WriteAllText($out, ($o | ConvertTo-Json), (New-Object Text.UTF8Encoding $false)) }
+    if (-not (Test-Path -LiteralPath $Dir)) { New-Item -ItemType Directory -Path $Dir -Force | Out-Null }
+    if ($Mock) {   # tests: the answers come from a folder instead of the internet
+        Start-Sleep -Milliseconds 300
+        if (Test-Path -LiteralPath (Join-Path $Mock "$Q.json")) { Copy-Item (Join-Path $Mock "$Q.*") $Dir -Force }
+        else { & $save ([ordered]@{ Q = $Q; Image = ''; Checked = (Get-Date).ToString('s') }) }
+        return
+    }
+    [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
+    $wc = New-Object Net.WebClient
+    $wc.Encoding = [Text.Encoding]::UTF8
+    $agent = 'TitanicPassengerExplorer/1.00 (Windows desktop app; PowerShell)'
+    $wc.Headers['User-Agent'] = $agent
+    $j = $wc.DownloadString("https://www.wikidata.org/w/api.php?action=wbgetclaims&format=json&property=P18&entity=$Q") | ConvertFrom-Json
+    $file = @($j.claims.P18 | ForEach-Object { $_.mainsnak.datavalue.value } | Where-Object { $_ })[0]
+    if (-not $file) { & $save ([ordered]@{ Q = $Q; Image = ''; Checked = (Get-Date).ToString('s') }); return }
+    $wc.Headers['User-Agent'] = $agent
+    $c = $wc.DownloadString('https://commons.wikimedia.org/w/api.php?action=query&format=json&prop=imageinfo&iiprop=url|extmetadata&iiurlwidth=300&titles=' + [Uri]::EscapeDataString("File:$file")) | ConvertFrom-Json
+    $ii = @(@($c.query.pages.PSObject.Properties)[0].Value.imageinfo)[0]
+    if (-not $ii -or -not $ii.thumburl) { & $save ([ordered]@{ Q = $Q; Image = ''; Checked = (Get-Date).ToString('s') }); return }
+    $clean = { param($h) $h = "$h" -replace '(?is)<span[^>]*display:\s*none[^>]*>.*?</span>', '' -replace '<[^>]+>', ' '; ([Net.WebUtility]::HtmlDecode($h) -replace '\s+', ' ').Trim() }
+    $ext = if ($ii.thumburl -match '\.png(\?|$)') { 'png' } else { 'jpg' }
+    $wc.Headers['User-Agent'] = $agent
+    $wc.DownloadFile([string]$ii.thumburl, (Join-Path $Dir "$Q.$ext"))
+    & $save ([ordered]@{ Q = $Q; Image = "$Q.$ext"; File = [string]$file; Artist = (& $clean $ii.extmetadata.Artist.value); Licence = (& $clean $ii.extmetadata.LicenseShortName.value)
+                         Page = [string]$ii.descriptionurl; Checked = (Get-Date).ToString('s') })
+}
+
+function Start-PhotoLookup($Person) {
+    <# Looks for a passenger's photo in the background, unless it's turned off, already known or already being fetched. #>
+    if ($script:Settings.Photos -eq 'False') { return $false }
+    $q = $script:WikiIds[$Person.Id]
+    if (-not $q -or $script:PhotoJobs.ContainsKey($q) -or (Test-PhotoChecked $q)) { return $false }
+    $ps = [PowerShell]::Create()
+    [void]$ps.AddScript($script:PhotoWork.ToString()).AddArgument($q).AddArgument($script:PhotosDir).AddArgument([string]$env:TPE_PHOTO_MOCK)
+    $script:PhotoJobs[$q] = @{ PS = $ps; Handle = $ps.BeginInvoke(); Id = $Person.Id }
+    if (-not $script:PhotoTimer.IsEnabled) { $script:PhotoTimer.Start() }
+    return $true
+}
+
+function Complete-PhotoLookup {
+    <# The timer: shows each photo that has arrived. #>
+    foreach ($q in @($script:PhotoJobs.Keys)) {
+        $job = $script:PhotoJobs[$q]
+        if (-not $job.Handle.IsCompleted) { continue }
+        try { [void]$job.PS.EndInvoke($job.Handle); if ($job.PS.HadErrors) { Write-AppLog "Photo lookup for $q`: $($job.PS.Streams.Error[0])" } }
+        catch { Write-AppLog "Photo lookup for $q failed (no internet?): $($_.Exception.Message)" }
+        $job.PS.Dispose()
+        $script:PhotoJobs.Remove($q)
+        $p = $script:ById[$job.Id]
+        if ($p) { Update-Row $p; if ((Get-SelectedPerson) -and (Get-SelectedPerson).Id -eq $p.Id) { Show-DetailPicture $p } }
+    }
+    if (-not $script:PhotoJobs.Count) { $script:PhotoTimer.Stop() }
+}
+
+function Remove-PictureFile([string]$Name) {
+    $path = Get-PicturePath $Name
+    if ($path -and (Test-Path -LiteralPath $path)) { try { Remove-Item -LiteralPath $path -Force } catch { Write-AppLog "Couldn't remove picture $($Name): $($_.Exception.Message)" } }
+    if ($Name) { $script:PictureCache.Remove($Name) }
+}
 
 function Test-Words([string]$Haystack, [string[]]$Words) {
     foreach ($w in $Words) { if ($Haystack.IndexOf($w, [StringComparison]::OrdinalIgnoreCase) -lt 0) { return $false } }
@@ -780,6 +946,9 @@ STYLES
       <RadioButton x:Name="StSystem" Content="The same as Windows" GroupName="Look" Margin="0,4,0,0"/>
     </StackPanel>
     <TextBlock Text="The look is used the next time the app starts." Foreground="{Soft}" FontSize="12" Margin="0,10,0,0"/>
+    <TextBlock Text="Photos" Style="{StaticResource Section}"/>
+    <CheckBox x:Name="StPhotos" Content="Look up passengers' photos online (Wikimedia Commons)" Margin="0,4,0,0"/>
+    <TextBlock Text="When you pick a passenger who has a photo on Wikimedia Commons, it's fetched and kept on this PC. Only the passenger's Wikidata number is sent, nothing about you. Turn it off to use the app without the internet." Foreground="{Soft}" FontSize="12" TextWrapping="Wrap" Margin="28,6,0,0"/>
     <DockPanel Margin="0,18,0,0">
       <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
         <Button x:Name="BtnSave" Content="Save" Style="{StaticResource Accent}" MinWidth="90" IsDefault="True"/>
@@ -796,14 +965,18 @@ function Show-Settings {
     $w = New-XamlWindow $script:SettingsXaml $script:Window
     $w.Title = 'Settings'
     $f = @{}
-    foreach ($n in 'StLight', 'StDark', 'StSystem', 'StMessage', 'BtnSave', 'BtnClose') { $f[$n] = $w.FindName($n) }
+    foreach ($n in 'StLight', 'StDark', 'StSystem', 'StPhotos', 'StMessage', 'BtnSave', 'BtnClose') { $f[$n] = $w.FindName($n) }
+    $f.StPhotos.IsChecked = ($script:Settings.Photos -ne 'False')
     switch ($script:Settings.Look) { 'Dark' { $f.StDark.IsChecked = $true } 'System' { $f.StSystem.IsChecked = $true } default { $f.StLight.IsChecked = $true } }
     $clear = { $f.StMessage.Text = '' }
-    foreach ($b in $f.StLight, $f.StDark, $f.StSystem) { $b.Add_Click($clear) }
+    foreach ($b in $f.StLight, $f.StDark, $f.StSystem, $f.StPhotos) { $b.Add_Click($clear) }
     $f.BtnClose.Add_Click({ $w.Close() })
     $f.BtnSave.Add_Click({
             $script:Settings.Look = if ($f.StDark.IsChecked) { 'Dark' } elseif ($f.StSystem.IsChecked) { 'System' } else { 'Light' }
+            $script:Settings.Photos = if ($f.StPhotos.IsChecked) { 'True' } else { 'False' }
             Save-AppSetting
+            $script:RowCache = @{}
+            Show-People -Keep
             $f.StMessage.Foreground = Get-Brush 'Good'
             $f.StMessage.Text = if ($script:Settings.Look -ne $script:StartLook) { 'Saved. The new look is used the next time the app starts.' } else { 'Saved.' }
         })
@@ -871,6 +1044,10 @@ function New-BackupZip([string]$Path) {
     $zip = [IO.Compression.ZipFile]::Open($Path, 'Create')
     try {
         [void][IO.Compression.ZipFileExtensions]::CreateEntryFromFile($zip, $script:NotesPath, 'notes.json')
+        foreach ($m in $script:Marks.Values) {
+            $pic = Get-PicturePath $m.Picture
+            if ($pic -and (Test-Path -LiteralPath $pic)) { [void][IO.Compression.ZipFileExtensions]::CreateEntryFromFile($zip, $pic, "Pictures/$($m.Picture)") }
+        }
         if (Test-Path -LiteralPath $script:SettingsPath) { [void][IO.Compression.ZipFileExtensions]::CreateEntryFromFile($zip, $script:SettingsPath, 'settings.json') }
     } finally { $zip.Dispose() }
 }
@@ -900,16 +1077,21 @@ function Restore-Backup {
         $sr = New-Object IO.StreamReader $entry.Open(); $json = $sr.ReadToEnd(); $sr.Close()
         try { $j = $json | ConvertFrom-Json } catch { [void](Show-AppMessage "That backup's notes couldn't be read." 'Restore'); return }
         $count = @($j.Marks.PSObject.Properties).Count
-        if (-not $Yes -and -not (Show-AppMessage "Put back the stars and notes in this backup ($count people)? What you have now is replaced, but it's saved first in the Backups folder, just in case." 'Restore' 'Restore' 'Cancel')) { return }
+        if (-not $Yes -and -not (Show-AppMessage "Put back the stars, notes and pictures in this backup ($count people)? What you have now is replaced, but it's saved first in the Backups folder, just in case." 'Restore' 'Restore' 'Cancel')) { return }
         if (-not (Test-Path -LiteralPath $script:BackupsDir)) { New-Item -ItemType Directory -Path $script:BackupsDir -Force | Out-Null }
         $before = Join-Path $script:BackupsDir "Before restore $((Get-Date).ToString('yyyy-MM-dd HHmmss')).zip"
         New-BackupZip $before
         [IO.File]::WriteAllText($script:NotesPath, $json, (New-Object Text.UTF8Encoding $false))
+        foreach ($en in @($zip.Entries | Where-Object { $_.FullName -match '^Pictures/[\w.-]+\.png$' })) {
+            if (-not (Test-Path -LiteralPath $script:PicturesDir)) { New-Item -ItemType Directory -Path $script:PicturesDir -Force | Out-Null }
+            [IO.Compression.ZipFileExtensions]::ExtractToFile($en, (Get-PicturePath $en.Name), $true)
+            $script:PictureCache.Remove($en.Name)
+        }
     } finally { if ($zip) { $zip.Dispose() } }
     Read-Notes
     $script:RowCache = @{}
     Show-People
-    Set-Status "Restored your stars and notes. What you had before is in $before." 'Good'
+    Set-Status "Restored your stars, notes and pictures. What you had before is in $before." 'Good'
 }
 #endregion EXPORT
 
@@ -937,7 +1119,10 @@ STYLES
     <DataTemplate x:Key="RowTemplate">
       <DockPanel>
         <Border DockPanel.Dock="Left" Width="38" Height="38" CornerRadius="19" Background="{Band}" Margin="0,0,12,0" VerticalAlignment="Center" ToolTip="{Binding ClassName}">
-          <TextBlock Text="{Binding ClassNo}" FontWeight="SemiBold" FontSize="12.5" Foreground="{Accent}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+          <Grid>
+            <TextBlock Text="{Binding ClassNo}" FontWeight="SemiBold" FontSize="12.5" Foreground="{Accent}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+            <Ellipse Fill="{Binding Picture}"/>
+          </Grid>
         </Border>
         <CheckBox x:Name="StarTick" DockPanel.Dock="Right" Style="{StaticResource StarTick}" IsChecked="{Binding Star, Mode=OneWay}" VerticalAlignment="Center" Margin="8,0,0,0" ToolTip="Star this passenger (Space)"/>
         <TextBlock DockPanel.Dock="Right" Text="&#xE70B;" FontFamily="Segoe MDL2 Assets" Foreground="{Soft}" FontSize="13" VerticalAlignment="Center" Margin="8,0,0,0" Visibility="{Binding NoteShow}" ToolTip="{Binding Notes}"/>
@@ -1108,9 +1293,19 @@ STYLES
           <TextBlock x:Name="TxtPick" Text="Pick a passenger to see their class, age, ticket, fare, cabin, family aboard and what happened to them." Foreground="{Soft}" TextWrapping="Wrap" Margin="0,0,10,0"/>
           <ScrollViewer x:Name="DetailPanel" VerticalScrollBarVisibility="Auto" Visibility="Collapsed">
             <StackPanel Margin="0,0,10,0">
-              <TextBlock x:Name="DtHead" Foreground="{Accent}" FontSize="12" FontWeight="SemiBold"/>
-              <TextBlock x:Name="DtTitle" FontSize="21" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,2,0,0"/>
-              <TextBlock x:Name="DtWho" Foreground="{Soft}" TextWrapping="Wrap" Margin="0,2,0,0"/>
+              <DockPanel>
+                <Grid x:Name="DtPicBox" DockPanel.Dock="Left" Width="76" Height="76" Margin="0,2,14,0" VerticalAlignment="Top" Cursor="Hand" ToolTip="Add a picture of this passenger">
+                  <Ellipse Fill="{Band}"/>
+                  <TextBlock Text="&#xE77B;" FontFamily="Segoe MDL2 Assets" FontSize="30" Foreground="{Accent}" Opacity="0.55" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                  <Ellipse x:Name="DtPicture"/>
+                </Grid>
+                <StackPanel>
+                  <TextBlock x:Name="DtHead" Foreground="{Accent}" FontSize="12" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                  <TextBlock x:Name="DtTitle" FontSize="21" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,2,0,0"/>
+                  <TextBlock x:Name="DtWho" Foreground="{Soft}" TextWrapping="Wrap" Margin="0,2,0,0"/>
+                </StackPanel>
+              </DockPanel>
+              <TextBlock x:Name="DtCredit" FontSize="11.5" Foreground="{Soft}" TextWrapping="Wrap" Margin="0,6,0,0" Visibility="Collapsed"><Hyperlink x:Name="DtCreditLink" Foreground="{Soft}" ToolTip="Open the photo's page on Wikimedia Commons (its author and licence)"><Run x:Name="DtCreditText"/></Hyperlink></TextBlock>
               <Border x:Name="DtFateBox" CornerRadius="8" BorderThickness="1.5" Padding="12,9" Margin="0,12,0,0">
                 <TextBlock x:Name="DtFate" TextWrapping="Wrap" LineHeight="20"/>
               </Border>
@@ -1137,6 +1332,10 @@ STYLES
               <Border CornerRadius="8" Background="{Band}" Padding="12,0,12,10" Margin="0,0,0,8">
                 <CheckBox x:Name="DtStar" Content="Star this passenger" FontWeight="SemiBold"/>
               </Border>
+              <WrapPanel Margin="0,0,0,8">
+                <Button x:Name="BtnPicture" Content="Add a picture..." Style="{StaticResource Small}" Margin="0,0,6,0" ToolTip="A photo of this passenger from your own collection, or one you're allowed to use: the top middle of it is shown in a circle"/>
+                <Button x:Name="BtnNoPicture" Content="Clear picture" Style="{StaticResource Small}" Margin="0" ToolTip="Take this passenger's picture off"/>
+              </WrapPanel>
               <TextBox x:Name="DtNotes" MinHeight="110" TextWrapping="Wrap" AcceptsReturn="True" VerticalContentAlignment="Top" Padding="8,6" VerticalScrollBarVisibility="Auto" MaxHeight="240"/>
             </StackPanel>
           </ScrollViewer>
@@ -1180,6 +1379,7 @@ function New-Row($Person) {
         Fate = (Get-FateShort $p); SurvShow = $(if ($p.Survived) { 'Visible' } else { 'Collapsed' }); LostShow = $(if ($p.Survived) { 'Collapsed' } else { 'Visible' })
         Star = [bool]($m -and $m.Star)
         Notes = $(if ($m -and $m.Notes) { $m.Notes } else { $null }); NoteShow = $(if ($m -and $m.Notes) { 'Visible' } else { 'Collapsed' })
+        Picture = $(if ($m -and $m.Picture) { Get-PictureBrush $m.Picture } else { $op = Get-OnlinePhoto $p; if ($op) { Get-ImageBrush $op.Path } else { $null } })
     }
 }
 
@@ -1344,7 +1544,7 @@ function Show-People {
     $ui.BtnViewText.Text = if ($stats) { 'Show list' } else { 'Stats' }
     $ui.BtnViewIcon.Text = if ($stats) { [string][char]0xE8FD } else { [string][char]0xE9D2 }
     $ui.TxtEmpty.Text = if ($ui.TxtFind.Text.Trim() -or $ui.TxtSurname.Text.Trim()) { 'Nobody here matches what you typed. Clear the find boxes (or Clear all) to see everyone.' }
-                        elseif ($script:Tab -eq 'Mine') { 'No one starred or with notes yet. Click the star on a row (or press Space) to star someone.' }
+                        elseif ($script:Tab -eq 'Mine') { 'No one starred, with notes or with a picture yet. Click the star on a row (or press Space) to star someone.' }
                         else { 'Nobody here. Clear all shows everyone again.' }
     if ($stats) { Show-Stats $picked }
     if ($keepId) {
@@ -1417,9 +1617,56 @@ function Show-Detail {
         $ui.DtTicketBox.Visibility = if ($same.Count) { 'Visible' } else { 'Collapsed' }
         $ui.DtTicketHead.Text = if ($same.Count -eq 1) { 'Also on the same ticket' } else { "Also on the same ticket ($($same.Count))" }
         $ui.DtStar.IsChecked = [bool]($m -and $m.Star)
+        [void](Start-PhotoLookup $p)
+        Show-DetailPicture $p
         $ui.DtNotes.Text = if ($m) { $m.Notes } else { '' }
         $script:NotesFor = $p.Id
     } finally { $script:DetailLoading = $false }
+}
+
+function Show-DetailPicture($Person) {
+    <# The circle at the top of the details: your own picture, else the Commons photo (with its credit), else an outline. #>
+    $ui = $script:UI
+    $m = Find-Mark $Person.Id
+    $own = [bool]($m -and $m.Picture)
+    $op = if ($own) { $null } else { Get-OnlinePhoto $Person }
+    $ui.DtPicture.Fill = if ($own) { Get-PictureBrush $m.Picture } elseif ($op) { Get-ImageBrush $op.Path } else { $null }
+    $ui.BtnPicture.Content = if ($own) { 'Change picture...' } else { 'Add a picture...' }
+    $ui.BtnNoPicture.Visibility = if ($own) { 'Visible' } else { 'Collapsed' }
+    $ui.DtPicBox.ToolTip = if ($own) { 'Your picture. Click to change it.' } elseif ($op) { 'Photo from Wikimedia Commons. Click to use a picture of your own instead.' } else { 'Add a picture of this passenger' }
+    $q = $script:WikiIds[$Person.Id]
+    if ($op) {
+        $ui.DtCreditText.Text = 'Photo: ' + ((@($op.Artist, $op.Licence) | Where-Object { $_ }) -join ', ') + ', Wikimedia Commons'
+        $ui.DtCreditLink.NavigateUri = $(if ($op.Page -match '^https://') { [Uri]$op.Page } else { $null })
+        $ui.DtCredit.Visibility = 'Visible'
+    } elseif (-not $own -and $q -and $script:PhotoJobs.ContainsKey($q)) {
+        $ui.DtCreditText.Text = 'Looking for a photo...'; $ui.DtCreditLink.NavigateUri = $null; $ui.DtCredit.Visibility = 'Visible'
+    } else { $ui.DtCredit.Visibility = 'Collapsed' }
+}
+
+function Set-Picture($Person, [string]$File) {
+    <# Add or change a passenger's picture ($File), or take it off (no $File). #>
+    Save-PersonNotes
+    $m = Get-Mark $Person.Id
+    $old = $m.Picture
+    if ($File) {
+        try { $m.Picture = New-PictureFile $File $Person.Id }
+        catch { [void](Show-AppMessage "That picture couldn't be read:`n`n$($_.Exception.Message)" 'Picture'); return }
+    } else { $m.Picture = '' }
+    if ($old -and $old -ne $m.Picture) { Remove-PictureFile $old }
+    Save-Notes
+    Update-Row $Person
+    if ((Get-SelectedPerson) -and (Get-SelectedPerson).Id -eq $Person.Id) { Show-Detail }
+    if ($File) { Set-Status "Picture added for $($Person.Shown). People with pictures are in the My people tab." 'Good' } else { Set-Status "$($Person.Shown): picture taken off." }
+}
+
+function Add-Picture {
+    $p = Get-SelectedPerson
+    if (-not $p) { return }
+    $dlg = New-Object Microsoft.Win32.OpenFileDialog
+    $dlg.Title = "Choose a picture of $($p.Shown)"; $dlg.Filter = 'Pictures|*.jpg;*.jpeg;*.png;*.bmp;*.gif;*.tif;*.tiff|All files|*.*'
+    if (-not $dlg.ShowDialog($script:Window)) { return }
+    Set-Picture $p $dlg.FileName
 }
 
 function Set-Star($Person, [bool]$On) {
@@ -1626,7 +1873,11 @@ try {
     foreach ($n in 'ImgLogo', 'TxtSummary', 'BtnExport', 'BtnBackup', 'BtnView', 'BtnViewIcon', 'BtnViewText', 'BtnSettings', 'BtnHelp', 'BtnAbout', 'TxtStatus',
                    'LstPanel', 'LstTabs', 'TxtFind', 'TxtFindHint', 'BtnClearFind', 'TxtSurname', 'TxtSurnameHint', 'BtnClearSurname', 'BtnClearAll',
                    'CmbSex', 'CmbAge', 'CmbSort', 'EmptyPanel', 'TxtEmpty', 'LstPeople', 'StatsPanel', 'StatsHost', 'TxtPick', 'DetailPanel',
-                   'DtHead', 'DtTitle', 'DtWho', 'DtFateBox', 'DtFate', 'DtFacts', 'DtTicketBox', 'DtTicketHead', 'DtTicket', 'DtStar', 'DtNotes') { $ui[$n] = $window.FindName($n) }
+                   'DtHead', 'DtTitle', 'DtWho', 'DtFateBox', 'DtFate', 'DtFacts', 'DtTicketBox', 'DtTicketHead', 'DtTicket', 'DtStar', 'DtNotes', 'DtPicBox', 'DtPicture', 'BtnPicture', 'BtnNoPicture', 'DtCredit', 'DtCreditLink', 'DtCreditText') { $ui[$n] = $window.FindName($n) }
+    $ui.DtCreditLink.Add_RequestNavigate({ param($s, $e) if ($e.Uri) { Start-Process $e.Uri.AbsoluteUri }; $e.Handled = $true })
+    $script:PhotoTimer = New-Object Windows.Threading.DispatcherTimer
+    $script:PhotoTimer.Interval = [TimeSpan]::FromMilliseconds(300)
+    $script:PhotoTimer.Add_Tick({ Invoke-Safely { Complete-PhotoLookup } })
     $script:UI = $ui
     $ui.ImgLogo.Source = Get-AssetImage 'Titanic-Passenger-Explorer.png'
 
@@ -1666,7 +1917,7 @@ try {
     $ui.BtnAbout.Add_Click({ Show-About -Owner $window })
     $ui.BtnView.Add_Click({ Invoke-Safely { Switch-View } })
     $ui.BtnExport.Add_Click({ Show-MenuOn $ui.BtnExport @('The people shown now (spreadsheet)...', { Export-PeopleCsv }, 'All the passengers (spreadsheet)...', { Export-PeopleCsv -Which All }, 'Only my people: starred or with notes (spreadsheet)...', { Export-PeopleCsv -Which Mine }) })
-    $ui.BtnBackup.Add_Click({ Show-MenuOn $ui.BtnBackup @('Save a backup of my stars and notes (zip)...', { Save-Backup }, 'Restore a backup...', { Restore-Backup }) })
+    $ui.BtnBackup.Add_Click({ Show-MenuOn $ui.BtnBackup @('Save a backup of my stars, notes and pictures (zip)...', { Save-Backup }, 'Restore a backup...', { Restore-Backup }) })
     $ui.LstTabs.Add_SelectionChanged({ if ($script:TabsLoading -or -not $ui.LstTabs.SelectedItem) { return }; $script:Tab = $ui.LstTabs.SelectedItem.Key; Invoke-Safely { Save-PersonNotes; Show-People -Keep } })
     $ui.LstPanel.Add_SelectionChanged({ if ($script:PanelLoading -or -not $ui.LstPanel.SelectedItem) { return }; $script:Panel = $ui.LstPanel.SelectedItem.Key; Invoke-Safely { Save-PersonNotes; Show-People } })
     $ui.LstPeople.Add_SelectionChanged({ if (-not $script:Loading) { Invoke-Safely { Save-PersonNotes; Show-Detail } } })
@@ -1688,6 +1939,9 @@ try {
             $b = $e.OriginalSource
             if ($b -is [Windows.Controls.Button] -and $b.Tag) { $id = [string]$b.Tag; Invoke-Safely { Select-Person $id } }
         })
+    $ui.BtnPicture.Add_Click({ Invoke-Safely { Add-Picture } })
+    $ui.DtPicBox.Add_MouseLeftButtonUp({ Invoke-Safely { Add-Picture } })
+    $ui.BtnNoPicture.Add_Click({ $p = Get-SelectedPerson; if ($p) { Invoke-Safely { Set-Picture $p '' } } })
     $ui.DtStar.Add_Click({ $p = Get-SelectedPerson; if ($p -and -not $script:DetailLoading) { Invoke-Safely { Set-Star $p ([bool]$ui.DtStar.IsChecked) } } })
     $script:NotesTimer = New-Object Windows.Threading.DispatcherTimer
     $script:NotesTimer.Interval = [TimeSpan]::FromMilliseconds(800)
