@@ -1,0 +1,22 @@
+{
+  "AppName": "Titanic Passenger Explorer",
+  "EntryScript": "src\\Titanic-Passenger-Explorer.ps1",
+  "Icon": "assets\\Titanic-Passenger-Explorer.ico",
+  "Side": "Home",
+  "Description": "PowerShell/WPF tool for exploring the passenger list of RMS Titanic",
+  "RequireAdmin": false,
+  "Release": {
+    "Files": {
+      "Titanic-Passenger-Explorer.ps1": "src\\Titanic-Passenger-Explorer.ps1",
+      "New-TitanicPassengerExplorerShortcut.ps1": "src\\New-TitanicPassengerExplorerShortcut.ps1",
+      "Titanic Passenger Explorer.cmd": "release\\Titanic Passenger Explorer.cmd",
+      "assets\\Titanic-Passenger-Explorer.ico": "assets\\Titanic-Passenger-Explorer.ico",
+      "assets\\Titanic-Passenger-Explorer.png": "assets\\Titanic-Passenger-Explorer.png",
+      "README.md": "README.md",
+      "CHANGELOG.md": "CHANGELOG.md",
+      "LICENSE": "LICENSE",
+      "data\\titanic3.csv": "data\\titanic3.csv"
+    },
+    "Shortcut": "New-TitanicPassengerExplorerShortcut.ps1"
+  }
+}
