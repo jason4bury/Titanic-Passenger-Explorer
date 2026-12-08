@@ -565,7 +565,7 @@ The passenger list has no photos, so you can add your own: pick someone and clic
 Starred people, people with notes and people with pictures are in the My people tab.
 
 PHOTOS FROM WIKIMEDIA COMMONS
-About 1,066 passengers are linked to Wikidata, and about a hundred of them have a photo on Wikimedia Commons, mostly well-known first-class passengers. The first time the app runs, it fetches them quietly in the background, one a second, so they're in the list without clicking anyone (it takes about two minutes; the passenger you pick goes to the front). Each is fetched once and kept on this PC, and shown with its author and licence; click that line to open the photo's page. Only the passenger's Wikidata number and the photo's name are sent, nothing about you. A picture of your own always comes first. Settings can turn the online photos off; without the internet the app works just the same, only without them.
+About 1,066 passengers are linked to Wikidata, and about a hundred of them have a photo on Wikimedia Commons, mostly well-known first-class passengers. The first time the app runs, it fetches them quietly in the background, one a second, so they're in the list without clicking anyone (it takes about two minutes; the passenger you pick goes to the front). While they come, the bottom of the window says Loading pictures, with how many are done and a bar; it says All 99 pictures loaded when they're all here, then goes away. Each is fetched once and kept on this PC, and shown with its author and licence; click that line to open the photo's page. Only the passenger's Wikidata number and the photo's name are sent, nothing about you. A picture of your own always comes first. Settings can turn the online photos off; without the internet the app works just the same, only without them.
 
 STATS
 Stats (Ctrl+T) shows how many survived, drawn as bars: everyone, by class, women and men, by age, class and sex together, and by port. It counts the people picked on the left and with the find boxes and filters, so you can see, say, the survival of third-class passengers from Queenstown. Show list goes back.
@@ -961,7 +961,40 @@ function Start-PhotoPrefetch {
     if (-not (Test-PhotosOn) -or $env:TPE_NO_PREFETCH) { return 0 }
     $n = 0
     foreach ($p in $script:People) { if ((Test-HasPhoto $p.Id) -and (Start-PhotoLookup $p -Background)) { $n++ } }
+    $script:PhotoTotal = $n
+    Update-PhotoProgress
     return $n
+}
+
+$script:PhotoTotal = 0          # how many the background fetch started with (0 = no line shown)
+function Update-PhotoProgress {
+    <# The "Loading pictures... 23 of 99" line at the bottom while the photos are fetched in the background. #>
+    $ui = $script:UI
+    if (-not $ui -or -not $ui.PhotoProgress) { return }
+    if ($script:PhotoTotal -le 0 -or -not (Test-PhotosOn)) { $ui.PhotoProgress.Visibility = 'Collapsed'; return }
+    $left = @($script:PhotoQueue | Where-Object { $script:WikiPhoto.ContainsKey($_) }).Count + $script:PhotoJobs.Count
+    $done = [Math]::Max(0, [Math]::Min($script:PhotoTotal, $script:PhotoTotal - $left))
+    $ui.PhotoProgress.Visibility = 'Visible'
+    $ui.PhotoBarBox.Visibility = 'Visible'
+    if (-not $left) {
+        $got = @($script:People | Where-Object { $script:WikiPhoto.ContainsKey($_.Id) -and (Get-OnlinePhoto $_) }).Count
+        $ui.TxtPhotoLoad.Text = if ($got -ge $script:PhotoTotal) { $(if ($got -eq 1) { 'Picture loaded' } else { "All $got pictures loaded" }) }
+                                else { "$got pictures loaded (the rest couldn't be fetched; they're tried again next time)" }
+        $ui.PhotoBar.Width = $ui.PhotoBarBox.Width
+        $script:PhotoTotal = 0
+        # Say so for a few seconds, then hide the line
+        $t = New-Object Windows.Threading.DispatcherTimer
+        $t.Interval = [TimeSpan]::FromSeconds($(if ($env:TPE_TEST_HOOK) { 1 } else { 5 }))
+        $t.Add_Tick({ param($s) $s.Stop(); if ($script:PhotoTotal -le 0) { $script:UI.PhotoProgress.Visibility = 'Collapsed' } })
+        $t.Start()
+        return
+    }
+    if ($script:PhotoWait -gt 0 -and (Get-Date) -lt $script:PhotoNextAt -and -not $script:PhotoJobs.Count) {
+        $ui.TxtPhotoLoad.Text = "Waiting for Wikimedia, trying again shortly...  ($done of $($script:PhotoTotal))"
+    } else {
+        $ui.TxtPhotoLoad.Text = "Loading pictures...  $done of $($script:PhotoTotal)"
+    }
+    $ui.PhotoBar.Width = $ui.PhotoBarBox.Width * $done / $script:PhotoTotal
 }
 
 function Test-PhotoQueued([string]$Id) {
@@ -1019,6 +1052,7 @@ function Complete-PhotoLookup {
         }
     }
     if (-not $script:PhotoJobs.Count -and -not $script:PhotoQueue.Count) { $script:PhotoTimer.Stop() }
+    Update-PhotoProgress
 }
 
 function Remove-PictureFile([string]$Name) {
@@ -1079,7 +1113,7 @@ function Show-Settings {
             $script:Settings.Photos = if ($f.StPhotos.IsChecked) { 'True' } else { 'False' }
             Save-AppSetting
             $script:RowCache = @{}
-            if (Test-PhotosOn) { [void](Start-PhotoPrefetch) } else { $script:PhotoQueue.Clear() }
+            if (Test-PhotosOn) { [void](Start-PhotoPrefetch) } else { $script:PhotoQueue.Clear(); $script:PhotoTotal = 0; Update-PhotoProgress }
             Show-People -Keep
             $f.StMessage.Foreground = Get-Brush 'Good'
             $f.StMessage.Text = if ($script:Settings.Look -ne $script:StartLook) { 'Saved. The new look is used the next time the app starts.' } else { 'Saved.' }
@@ -1278,6 +1312,16 @@ STYLES
           <Button x:Name="BtnSettings" Content="Settings" Style="{StaticResource Small}"/>
           <Button x:Name="BtnHelp" Content="Help" Style="{StaticResource Small}"/>
           <Button x:Name="BtnAbout" Content="About" Style="{StaticResource Small}" Margin="0"/>
+        </StackPanel>
+        <!-- Shown while the passengers' photos are being fetched in the background -->
+        <StackPanel x:Name="PhotoProgress" DockPanel.Dock="Left" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,18,0" Visibility="Collapsed"
+                    ToolTip="Photos of the passengers who have one on Wikimedia Commons are fetched once, one a second, and kept on this PC. Settings can turn this off.">
+          <TextBlock Text="&#xEB9F;" FontFamily="Segoe MDL2 Assets" FontSize="14" Foreground="{Accent}" VerticalAlignment="Center" Margin="0,0,8,0"/>
+          <TextBlock x:Name="TxtPhotoLoad" VerticalAlignment="Center" Foreground="{Ink}"/>
+          <Grid x:Name="PhotoBarBox" Width="120" Height="5" Margin="12,1,0,0" VerticalAlignment="Center">
+            <Border Background="{Band}" CornerRadius="2.5"/>
+            <Border x:Name="PhotoBar" Background="{Accent}" CornerRadius="2.5" HorizontalAlignment="Left" Width="0"/>
+          </Grid>
         </StackPanel>
         <TextBlock x:Name="TxtStatus" VerticalAlignment="Center" TextWrapping="Wrap" Foreground="{Soft}" Margin="0,0,16,0"/>
       </DockPanel>
@@ -2034,7 +2078,7 @@ try {
     if ($zoom -gt 1.01) { $window.FindName('Root').LayoutTransform = New-Object Windows.Media.ScaleTransform $zoom, $zoom }
     if ($script:AppIcon) { $window.Icon = $script:AppIcon }
     $ui = @{}
-    foreach ($n in 'ImgLogo', 'TxtSummary', 'BtnExport', 'BtnBackup', 'BtnView', 'BtnViewIcon', 'BtnViewText', 'BtnSettings', 'BtnHelp', 'BtnAbout', 'TxtStatus',
+    foreach ($n in 'ImgLogo', 'TxtSummary', 'BtnExport', 'BtnBackup', 'BtnView', 'BtnViewIcon', 'BtnViewText', 'BtnSettings', 'BtnHelp', 'BtnAbout', 'TxtStatus', 'PhotoProgress', 'TxtPhotoLoad', 'PhotoBar', 'PhotoBarBox',
                    'LstPanel', 'LstTabs', 'TxtFind', 'TxtFindHint', 'BtnClearFind', 'TxtSurname', 'TxtSurnameHint', 'BtnClearSurname', 'BtnClearAll',
                    'CmbSex', 'CmbAge', 'CmbSort', 'EmptyPanel', 'TxtEmpty', 'LstPeople', 'StatsPanel', 'StatsHost', 'TxtPick', 'DetailPanel',
                    'DtHead', 'DtTitle', 'DtWho', 'DtFateBox', 'DtFate', 'DtFacts', 'DtTicketBox', 'DtTicketHead', 'DtTicket', 'DtStar', 'DtNotes', 'DtPicBox', 'DtPicture', 'BtnPicture', 'BtnNoPicture', 'DtCredit', 'DtCreditLink', 'DtCreditText', 'LstOnly', 'DtWiki', 'DtWikiLink') { $ui[$n] = $window.FindName($n) }
