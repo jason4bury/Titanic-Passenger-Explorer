@@ -7,7 +7,8 @@
 
     The passenger list comes built in (data\titanic3.csv: 1,309 passengers, no crew). Find anyone by
     name, ticket, cabin, home or lifeboat, or by surname alone (married women by their maiden name too);
-    narrow the list by class, port, lifeboat, survived or lost, women or men and age; and see each
+    narrow the list by class, port, lifeboat, survived or lost, women or men and age, or tick Only show
+    people (with a picture, body recovered, Wikipedia page, cabin known); and see each
     passenger's class, age, ticket and fare (in pounds and in old money), cabin, family aboard, the
     people on the same ticket, and what happened to them. Stats shows who survived as simple bars.
     Star anyone and keep notes on them. Export what's shown as a spreadsheet. No internet needed.
@@ -553,10 +554,10 @@ Names are written the way the passenger list has them: surname first, then the t
 
 FINDING PEOPLE
 Find looks for all the words you type in names, tickets, cabins, homes and destinations, lifeboats and your notes. Surname shows only the people with that surname (and married women whose maiden name it was). Each box has a Clear button.
-The list on the left narrows it to one class, one port (Southampton, Cherbourg or Queenstown) or one lifeboat. The tabs show everyone, the survivors, the people who were lost and My people (the ones you've starred or written notes about). Women and men, Age and Sort are below the find boxes; Clear all puts everything back.
+Narrow it down, on the left, has Women and men and Age, then Only show people: tick any of With a picture, Body recovered, Has a Wikipedia page and Cabin known. The number beside each tick is how many of the people picked so far it would show; tick more than one and only people who fit all of them are shown. Below that, the list narrows it to one class, one port (Southampton, Cherbourg or Queenstown) or one lifeboat. The tabs show everyone, the survivors, the people who were lost and My people (the ones you've starred or written notes about). Sort is beside Find my surname. Clear all puts everything back, ticks included.
 
 A PASSENGER'S DETAILS
-Pick someone to see everything the list says about them: what happened to them, their class, age, where and when they boarded, their ticket and fare (in pounds and in the old money of the time: pounds, shillings and pence), their cabin if it's known, the family they had aboard and who else was on the same ticket. Click a name under On the same ticket to go to that person.
+Pick someone to see everything the list says about them: what happened to them, their class, age, where and when they boarded, their ticket and fare (in pounds and in the old money of the time: pounds, shillings and pence), their cabin if it's known, the family they had aboard and who else was on the same ticket. Click a name under On the same ticket to go to that person. For the 110 well-known passengers with a page on English Wikipedia, Read about them on Wikipedia opens it in your web browser.
 
 MY PEOPLE: STARS, NOTES AND PICTURES
 Click the star on a row (or press Space) to star someone, for example a relative or someone from your town. Notes are saved as you type.
@@ -707,23 +708,32 @@ function Read-Passengers {
             Ticket = "$($r.ticket)".Trim(); Fare = $fare; Cabin = "$($r.cabin)".Trim(); Port = $port
             PortName = $(if ($script:Ports.Contains($port)) { $script:Ports[$port].Name } else { '' })
             Boats = $boats; Body = "$($r.body)".Trim(); Home = "$($r.'home.dest')".Trim()
-            FindText = ''; NameKey = ''
+            FindText = ''; NameKey = ''; OnlyFlags = $null
         }
         $p.FindText = (@($p.Shown, $p.Ticket, $p.Cabin, $p.Home, $p.PortName, $script:ClassNames[$class], ($boats | ForEach-Object { Get-BoatName $_ }) -join ' ', $(if ($p.Body) { "body $($p.Body)" } else { '' })) -join ' ')
         $p.NameKey = ($surname -replace '^(de|van|del|von|di|du|le|la) ', '').ToLowerInvariant() + '|' + $restShown.ToLowerInvariant()
         $script:People.Add($p)
         $script:ById[$p.Id] = $p
     }
-    # Passengers matched to Wikidata (data\wikidata.json: P0001 -> Q-number), for the online photos
-    $script:WikiIds = @{}
+    # Passengers matched to Wikidata (data\wikidata.json: P0001 -> { Q, Photo, Wiki }), for the online photos:
+    # Q is the Wikidata number, Photo says Commons has a photo, Wiki is the English Wikipedia page title.
+    $script:WikiIds = @{}; $script:WikiPhoto = @{}; $script:WikiPage = @{}
     $wd = Join-Path (Split-Path -Parent $script:DataFile) 'wikidata.json'
     if (Test-Path -LiteralPath $wd) {
-        try { foreach ($pr in (Get-Content -LiteralPath $wd -Raw -Encoding UTF8 | ConvertFrom-Json).PSObject.Properties) { $script:WikiIds[$pr.Name] = [string]$pr.Value } }
-        catch { Write-AppLog "wikidata.json couldn't be read: $($_.Exception.Message)" }
+        try {
+            foreach ($pr in (Get-Content -LiteralPath $wd -Raw -Encoding UTF8 | ConvertFrom-Json).PSObject.Properties) {
+                $v = $pr.Value
+                if ($v -is [string]) { $script:WikiIds[$pr.Name] = $v; continue }
+                if ("$($v.Q)" -match '^Q\d+$') { $script:WikiIds[$pr.Name] = "$($v.Q)" }
+                if ($v.Photo) { $script:WikiPhoto[$pr.Name] = $true }
+                if ($v.Wiki) { $script:WikiPage[$pr.Name] = "$($v.Wiki)" }
+            }
+        } catch { Write-AppLog "wikidata.json couldn't be read: $($_.Exception.Message)" }
     }
     # Who else was on the same ticket
     $script:ByTicket = @{}
     foreach ($p in $script:People) { if ($p.Ticket) { if (-not $script:ByTicket[$p.Ticket]) { $script:ByTicket[$p.Ticket] = New-Object System.Collections.ArrayList }; [void]$script:ByTicket[$p.Ticket].Add($p) } }
+    Set-OnlyFlags
 }
 
 function Read-Notes {
@@ -1183,16 +1193,27 @@ STYLES
 
       <!-- Women and men, age, and the classes, ports and lifeboats -->
       <Border Style="{StaticResource Card}" Padding="6">
-        <DockPanel>
-          <StackPanel DockPanel.Dock="Top" Margin="10,8,10,4">
+        <ScrollViewer x:Name="LeftScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+        <StackPanel>
+          <StackPanel Margin="10,8,10,4">
             <TextBlock Text="Narrow it down" Foreground="{Accent}" FontWeight="SemiBold" FontSize="12" Margin="0,0,0,2"/>
             <ComboBox x:Name="CmbSex" ToolTip="Women and girls, or men and boys"/>
             <ComboBox x:Name="CmbAge" Margin="0,6,0,0" ToolTip="Age"/>
+            <TextBlock Text="Only show people" Foreground="{Accent}" FontWeight="SemiBold" FontSize="12" Margin="0,12,0,2"/>
+            <ItemsControl x:Name="LstOnly" Focusable="False">
+              <ItemsControl.ItemTemplate><DataTemplate>
+                <DockPanel Margin="0,2,0,0" ToolTip="{Binding Tip}">
+                  <TextBlock DockPanel.Dock="Right" Text="{Binding Count}" Foreground="{Soft}" FontSize="12" VerticalAlignment="Center" Margin="6,0,0,0"/>
+                  <CheckBox Content="{Binding Name}" Tag="{Binding Key}" IsChecked="{Binding On, Mode=OneWay}" FontSize="13"/>
+                </DockPanel>
+              </DataTemplate></ItemsControl.ItemTemplate>
+            </ItemsControl>
             <Button x:Name="BtnClearAll" Content="Clear all" Style="{StaticResource Small}" Margin="0,8,0,0" HorizontalAlignment="Left" IsEnabled="False" ToolTip="Show everyone again: empty the find boxes and filters, and go back to Everyone and All the passengers"/>
             <Border Height="1" Background="{Line}" Margin="0,10,0,0"/>
           </StackPanel>
-          <ListBox x:Name="LstPanel" BorderThickness="0" Background="Transparent" ScrollViewer.HorizontalScrollBarVisibility="Disabled" ItemTemplate="{StaticResource PanelTemplate}"
-                   VirtualizingPanel.IsVirtualizingWhenGrouping="True" VirtualizingPanel.ScrollUnit="Pixel">
+          <!-- No scroller of its own: the whole left column scrolls as one -->
+          <ListBox x:Name="LstPanel" BorderThickness="0" Background="Transparent" ItemTemplate="{StaticResource PanelTemplate}">
+            <ListBox.Template><ControlTemplate TargetType="ListBox"><ItemsPresenter/></ControlTemplate></ListBox.Template>
             <ListBox.GroupStyle>
               <GroupStyle>
                 <GroupStyle.HeaderTemplate>
@@ -1201,7 +1222,8 @@ STYLES
               </GroupStyle>
             </ListBox.GroupStyle>
           </ListBox>
-        </DockPanel>
+        </StackPanel>
+        </ScrollViewer>
       </Border>
 
       <!-- The list -->
@@ -1310,6 +1332,7 @@ STYLES
                 <TextBlock x:Name="DtFate" TextWrapping="Wrap" LineHeight="20"/>
               </Border>
               <TextBlock x:Name="DtFacts" TextWrapping="Wrap" LineHeight="22" Margin="0,12,0,0"/>
+              <TextBlock x:Name="DtWiki" TextWrapping="Wrap" Margin="0,6,0,0" Visibility="Collapsed"><Hyperlink x:Name="DtWikiLink" Foreground="{Accent}" ToolTip="Open this passenger's page on English Wikipedia in your web browser"><Run Text="Read about them on Wikipedia"/></Hyperlink></TextBlock>
               <StackPanel x:Name="DtTicketBox">
                 <TextBlock x:Name="DtTicketHead" Text="On the same ticket" Style="{StaticResource Section}"/>
                 <ItemsControl x:Name="DtTicket">
@@ -1406,6 +1429,34 @@ function Test-InTab($Person, [string]$Tab) {
     }
 }
 
+# "Only show people": a separate set of ticks. Each one narrows the list further, together with everything else.
+$script:OnlyOptions = @(
+    @{ Key = 'Picture'; Name = 'With a picture';          Tip = 'Your own picture, or a photo on Wikimedia Commons (when photos are on in Settings)' }
+    @{ Key = 'Body';    Name = 'Body recovered';          Tip = 'Their body was found and given a number' }
+    @{ Key = 'Wiki';    Name = 'Has a Wikipedia page';    Tip = 'Well-known people with a page on English Wikipedia' }
+    @{ Key = 'Cabin';   Name = 'Cabin known';             Tip = 'Their cabin number is in the list' }
+)
+$script:Only = @{}
+
+function Set-OnlyFlags {
+    <# The ticks that never change for a passenger (Picture is worked out each time in Get-Picked). #>
+    foreach ($p in $script:People) {
+        $p.OnlyFlags = @{
+            Body   = [bool]$p.Body
+            Wiki   = $script:WikiPage.ContainsKey($p.Id)
+            Cabin  = [bool]$p.Cabin
+        }
+    }
+}
+
+function Update-OnlyList([hashtable]$Counts) {
+    <# The ticks, each with how many of the people picked so far (before the ticks) it would show. #>
+    $items = foreach ($o in $script:OnlyOptions) {
+        [pscustomobject]@{ Key = $o.Key; Name = $o.Name; Tip = $o.Tip; On = [bool]$script:Only[$o.Key]; Count = ([int]$Counts[$o.Key]).ToString('N0', $script:UK) }
+    }
+    $script:UI.LstOnly.ItemsSource = @($items)
+}
+
 function Test-Filters($Person, [string[]]$Words, [string]$Surname) {
     <# The find boxes, women and men, and age. #>
     if ($script:Sex -and $Person.Sex -ne $script:Sex) { return $false }
@@ -1421,15 +1472,29 @@ function Test-Filters($Person, [string[]]$Words, [string]$Surname) {
 }
 
 function Get-Picked {
-    <# Everyone who passes the list on the left, the find boxes and the filters (not the tab). #>
+    <# Everyone who passes the list on the left, the find boxes, the filters and the Only show ticks (not the tab).
+       Also counts, for each tick, how many of those (before the ticks) it would show. #>
     $words = @($script:UI.TxtFind.Text -split '\s+' | Where-Object { $_ })
     $surname = $script:UI.TxtSurname.Text.Trim()
+    $on = @($script:OnlyOptions | Where-Object { $script:Only[$_.Key] } | ForEach-Object { $_.Key })
+    $keys = @($script:OnlyOptions | ForEach-Object { $_.Key })
+    $counts = @{}; foreach ($k in $keys) { $counts[$k] = 0 }
+    $photos = [bool]$script:Settings.Photos
     $out = New-Object System.Collections.ArrayList
     foreach ($p in $script:People) {
         if (-not (Test-InPanel $p $script:Panel)) { continue }
         if (-not (Test-Filters $p $words $surname)) { continue }
-        [void]$out.Add($p)
+        # Inline rather than Test-Only for each tick: this runs for every passenger on every change
+        $f = $p.OnlyFlags
+        $m = $script:Marks[$p.Id]
+        $f['Picture'] = [bool](($m -and $m.Picture) -or ($photos -and $script:WikiPhoto.ContainsKey($p.Id)))
+        $keep = $true
+        foreach ($k in $keys) {
+            if ($f[$k]) { $counts[$k]++ } elseif ($on -contains $k) { $keep = $false }
+        }
+        if ($keep) { [void]$out.Add($p) }
     }
+    $script:OnlyCounts = $counts
     return , $out
 }
 
@@ -1512,7 +1577,7 @@ function Update-Tabs([object[]]$Picked) {
 
 function Test-AnyFilter {
     $ui = $script:UI
-    return [bool]($ui.TxtFind.Text -or $ui.TxtSurname.Text -or $script:Sex -or $script:Age -or $script:Panel -ne 'All' -or $script:Tab -ne 'All')
+    return [bool]($ui.TxtFind.Text -or $ui.TxtSurname.Text -or $script:Sex -or $script:Age -or @($script:Only.Values | Where-Object { $_ }).Count -or $script:Panel -ne 'All' -or $script:Tab -ne 'All')
 }
 
 function Show-People {
@@ -1522,6 +1587,7 @@ function Show-People {
     $keepId = if ($Keep -and $ui.LstPeople.SelectedItem) { $ui.LstPeople.SelectedItem.Id } else { $null }
     $picked = Get-Picked
     $script:Picked = $picked
+    Update-OnlyList $script:OnlyCounts
     Update-Tabs $picked
     $rows = New-Object 'System.Collections.ObjectModel.ObservableCollection[object]'
     foreach ($p in (Get-Sorted @($picked | Where-Object { Test-InTab $_ $script:Tab }))) {
@@ -1612,6 +1678,9 @@ function Show-Detail {
         $facts += 'Family aboard: ' + (Get-FamilyText $p)
         if ($p.Home) { $facts += "Home or heading to: $($p.Home)" }
         $ui.DtFacts.Text = $facts -join "`n"
+        $wp = $script:WikiPage[$p.Id]
+        $ui.DtWikiLink.NavigateUri = if ($wp) { [Uri]('https://en.wikipedia.org/wiki/' + [Uri]::EscapeDataString($wp.Replace(' ', '_'))) } else { $null }
+        $ui.DtWiki.Visibility = if ($wp) { 'Visible' } else { 'Collapsed' }
         $same = @($script:ByTicket[$p.Ticket] | Where-Object { $_ -and $_.Id -ne $p.Id } | Sort-Object NameKey | ForEach-Object { [pscustomobject]@{ Id = $_.Id; Name = $_.Shown; Fate = $(if ($_.Survived) { 'Survived' } else { 'Lost' }) } })
         $ui.DtTicket.ItemsSource = $same
         $ui.DtTicketBox.Visibility = if ($same.Count) { 'Visible' } else { 'Collapsed' }
@@ -1712,6 +1781,7 @@ function Clear-AllFilters([switch]$NoShow) {
     try {
         $ui.TxtFind.Text = ''; $ui.TxtSurname.Text = ''
         $script:Sex = ''; $script:Age = ''; $ui.CmbSex.SelectedIndex = 0; $ui.CmbAge.SelectedIndex = 0
+        $script:Only = @{}
         $script:Tab = 'All'; $script:Panel = 'All'
         $script:PanelLoading = $true
         $ui.LstPanel.SelectedItem = @($script:PanelItems | Where-Object { $_.Key -eq 'All' })[0]
@@ -1873,8 +1943,16 @@ try {
     foreach ($n in 'ImgLogo', 'TxtSummary', 'BtnExport', 'BtnBackup', 'BtnView', 'BtnViewIcon', 'BtnViewText', 'BtnSettings', 'BtnHelp', 'BtnAbout', 'TxtStatus',
                    'LstPanel', 'LstTabs', 'TxtFind', 'TxtFindHint', 'BtnClearFind', 'TxtSurname', 'TxtSurnameHint', 'BtnClearSurname', 'BtnClearAll',
                    'CmbSex', 'CmbAge', 'CmbSort', 'EmptyPanel', 'TxtEmpty', 'LstPeople', 'StatsPanel', 'StatsHost', 'TxtPick', 'DetailPanel',
-                   'DtHead', 'DtTitle', 'DtWho', 'DtFateBox', 'DtFate', 'DtFacts', 'DtTicketBox', 'DtTicketHead', 'DtTicket', 'DtStar', 'DtNotes', 'DtPicBox', 'DtPicture', 'BtnPicture', 'BtnNoPicture', 'DtCredit', 'DtCreditLink', 'DtCreditText') { $ui[$n] = $window.FindName($n) }
+                   'DtHead', 'DtTitle', 'DtWho', 'DtFateBox', 'DtFate', 'DtFacts', 'DtTicketBox', 'DtTicketHead', 'DtTicket', 'DtStar', 'DtNotes', 'DtPicBox', 'DtPicture', 'BtnPicture', 'BtnNoPicture', 'DtCredit', 'DtCreditLink', 'DtCreditText', 'LstOnly', 'DtWiki', 'DtWikiLink') { $ui[$n] = $window.FindName($n) }
     $ui.DtCreditLink.Add_RequestNavigate({ param($s, $e) if ($e.Uri) { Start-Process $e.Uri.AbsoluteUri }; $e.Handled = $true })
+    $ui.DtWikiLink.Add_RequestNavigate({ param($s, $e) if ($e.Uri) { Start-Process $e.Uri.AbsoluteUri }; $e.Handled = $true })
+    $ui.LstOnly.AddHandler([Windows.Controls.Primitives.ToggleButton]::ClickEvent, [Windows.RoutedEventHandler]{
+        param($s, $e)
+        $cb = $e.OriginalSource
+        if (-not ($cb -is [Windows.Controls.CheckBox])) { return }
+        $script:Only[[string]$cb.Tag] = [bool]$cb.IsChecked
+        Invoke-Safely { Save-PersonNotes; Show-People -Keep }
+    })
     $script:PhotoTimer = New-Object Windows.Threading.DispatcherTimer
     $script:PhotoTimer.Interval = [TimeSpan]::FromMilliseconds(300)
     $script:PhotoTimer.Add_Tick({ Invoke-Safely { Complete-PhotoLookup } })

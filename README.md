@@ -15,7 +15,8 @@ Titanic Passenger Explorer is a PowerShell/WPF tool for exploring the passenger 
 - **Every passenger**: name, class, age, where they boarded (Southampton, Cherbourg or Queenstown), ticket, fare, cabin, family aboard, home or destination, and what happened to them: the lifeboat they left in, or the body number if their body was recovered.
 - **Find anyone**: find looks in names, tickets, cabins, homes, lifeboats and your notes; **Find my surname** shows just one family name, including married women listed under their maiden name. Each box has a Clear button.
 - **Narrow it down**: by class, port or lifeboat (each with its survival rate), survived or lost, women or men, and age. Clear all puts everything back.
-- **Passenger details**: the fare in pounds and in the old money of the time (pounds, shillings and pence), the date they boarded, and everyone else on the same ticket, one click away.
+- **Only show people**: a separate set of ticks, each with a count: with a picture, body recovered, has a Wikipedia page, and cabin known. Tick several to see only people who fit them all, alongside everything else you've picked.
+- **Passenger details**: the fare in pounds and in the old money of the time (pounds, shillings and pence), the date they boarded, everyone else on the same ticket, one click away, and a link to their Wikipedia page for the 110 well-known passengers who have one.
 - **Stats**: who survived, drawn as bars: by class, women and men, age, class and sex together, and port. The stats follow whatever you've picked, so you can look at, say, third-class passengers from Queenstown.
 - **My people**: star anyone (a relative, someone from your town), keep notes on them, saved as you type, and add a picture of them.
 - **Photos**: 99 well-known passengers have a photo on Wikimedia Commons. The app fetches it the first time you look at them, keeps a copy, and shows who took it, its licence and a link to its Commons page. Everyone else gets a plain outline unless you add your own picture.
@@ -56,7 +57,7 @@ Double-click **Build.cmd** in the repo folder. It reads `build.json`, checks eve
 1. Start Titanic Passenger Explorer (the shortcut, the Start menu, or **Titanic Passenger Explorer.cmd**).
 2. Type a name in **Find**, or a family name in **Find my surname**.
 3. Pick someone to see their details. Click a name under **Also on the same ticket** to go to that person.
-4. Use **Narrow it down** and the list on the left to pick a class, port or lifeboat, and the tabs for survived or lost.
+4. Use **Narrow it down** and the list on the left to pick a class, port or lifeboat, and the tabs for survived or lost. Tick **Only show people** options such as **With a picture** or **Body recovered** to narrow it further.
 5. Click **Stats** (Ctrl+T) to see who survived as bars, and **Show list** to go back.
 6. Click the star on anyone you want to keep (or press Space), and write notes about them. They're in the **My people** tab.
 7. Click **Add a picture...** in someone's details to give them your own picture; **Clear picture** takes it away again.
@@ -84,7 +85,7 @@ The passenger list is `data\titanic3.csv`, the **titanic3** data set: *Data obta
 - **Passengers only:** the crew aren't in it, so the numbers here (1,309 people, 500 survivors) differ from the totals for everyone aboard.
 - Some details are missing (263 ages, most cabins, many lifeboats), and researchers have corrected some since 1999. An age shown as "about" was an estimate in the list. Fares are for the whole ticket, so people sharing a ticket show the same fare.
 
-**Photos:** `data\wikidata.json` links 1,066 passengers to their [Wikidata](https://www.wikidata.org/) entries, matched through the Encyclopedia Titanica numbers Wikidata keeps, and checked on name, sex and age. Wikidata is CC0 (public domain). No photos are in the repo or the release: each one is fetched from Wikimedia Commons when you first look, and keeps its own licence, shown under it with a link to its Commons page.
+**Photos:** `data\wikidata.json` links 1,066 passengers to their [Wikidata](https://www.wikidata.org/) entries, matched through the Encyclopedia Titanica numbers Wikidata keeps, and checked on name, sex and age. It also notes which of them have a Commons photo (99) and an English Wikipedia page (110), so the ticks work without the internet. Wikidata is CC0 (public domain). No photos are in the repo or the release: each one is fetched from Wikimedia Commons when you first look, and keeps its own licence, shown under it with a link to its Commons page.
 
 This app has no logos or film artwork, and isn't linked with Encyclopedia Titanica, Wikimedia, White Star Line or any Titanic film.
 
