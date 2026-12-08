@@ -565,7 +565,7 @@ The passenger list has no photos, so you can add your own: pick someone and clic
 Starred people, people with notes and people with pictures are in the My people tab.
 
 PHOTOS FROM WIKIMEDIA COMMONS
-About 1,066 passengers are linked to Wikidata, and about a hundred of them have a photo on Wikimedia Commons, mostly well-known first-class passengers. When you pick one, the app fetches the photo (once; it's kept on this PC) and shows it with its author and licence; click that line to open the photo's page. Only the passenger's Wikidata number and the photo's name are sent, nothing about you. A picture of your own always comes first. Settings can turn the online photos off; without the internet the app works just the same, only without them.
+About 1,066 passengers are linked to Wikidata, and about a hundred of them have a photo on Wikimedia Commons, mostly well-known first-class passengers. The first time the app runs, it fetches them quietly in the background, one a second, so they're in the list without clicking anyone (it takes about two minutes; the passenger you pick goes to the front). Each is fetched once and kept on this PC, and shown with its author and licence; click that line to open the photo's page. Only the passenger's Wikidata number and the photo's name are sent, nothing about you. A picture of your own always comes first. Settings can turn the online photos off; without the internet the app works just the same, only without them.
 
 STATS
 Stats (Ctrl+T) shows how many survived, drawn as bars: everyone, by class, women and men, by age, class and sex together, and by port. It counts the people picked on the left and with the find boxes and filters, so you can see, say, the survival of third-class passengers from Queenstown. Show list goes back.
@@ -870,62 +870,155 @@ function Test-PhotoChecked([string]$Q) {
 }
 
 $script:PhotoWork = {
-    <# Runs in the background: asks Wikidata for the passenger's picture (P18) and Commons for a 300px copy and its credit. #>
-    param([string]$Q, [string]$Dir, [string]$Mock)
+    <# Runs in the background: asks Wikidata for the passenger's picture (P18) and Commons for a copy 330px wide
+       (one of Wikimedia's standard thumbnail sizes, which it asks apps to use) and its credit.
+       Returns 'Done', 'Busy:<seconds>' when Wikimedia says to slow down, or throws for anything else. #>
+    param([string]$Q, [string]$Dir, [string]$Mock, [string]$Agent)
     $out = Join-Path $Dir "$Q.json"
     $save = { param($o) [IO.File]::WriteAllText($out, ($o | ConvertTo-Json), (New-Object Text.UTF8Encoding $false)) }
     if (-not (Test-Path -LiteralPath $Dir)) { New-Item -ItemType Directory -Path $Dir -Force | Out-Null }
     if ($Mock) {   # tests: the answers come from a folder instead of the internet
-        Start-Sleep -Milliseconds 300
-        if (Test-Path -LiteralPath (Join-Path $Mock "$Q.json")) { Copy-Item (Join-Path $Mock "$Q.*") $Dir -Force }
+        Start-Sleep -Milliseconds 100
+        $busy = Join-Path $Mock "$Q.busy"
+        if ((Test-Path -LiteralPath $busy) -and -not (Test-Path -LiteralPath "$out.wasbusy")) { Set-Content "$out.wasbusy" 'x'; return 'Busy:1' }
+        if (Test-Path -LiteralPath (Join-Path $Mock "$Q.json")) { Copy-Item (Join-Path $Mock "$Q.json"), (Join-Path $Mock "$Q.jpg") $Dir -Force -ErrorAction SilentlyContinue }
         else { & $save ([ordered]@{ Q = $Q; Image = ''; Checked = (Get-Date).ToString('s') }) }
-        return
+        return 'Done'
     }
     [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
-    $wc = New-Object Net.WebClient
-    $wc.Encoding = [Text.Encoding]::UTF8
-    $agent = 'TitanicPassengerExplorer/1.00 (Windows desktop app; PowerShell)'
-    $wc.Headers['User-Agent'] = $agent
-    $j = $wc.DownloadString("https://www.wikidata.org/w/api.php?action=wbgetclaims&format=json&property=P18&entity=$Q") | ConvertFrom-Json
-    $file = @($j.claims.P18 | ForEach-Object { $_.mainsnak.datavalue.value } | Where-Object { $_ })[0]
-    if (-not $file) { & $save ([ordered]@{ Q = $Q; Image = ''; Checked = (Get-Date).ToString('s') }); return }
-    $wc.Headers['User-Agent'] = $agent
-    $c = $wc.DownloadString('https://commons.wikimedia.org/w/api.php?action=query&format=json&prop=imageinfo&iiprop=url|extmetadata&iiurlwidth=300&titles=' + [Uri]::EscapeDataString("File:$file")) | ConvertFrom-Json
-    $ii = @(@($c.query.pages.PSObject.Properties)[0].Value.imageinfo)[0]
-    if (-not $ii -or -not $ii.thumburl) { & $save ([ordered]@{ Q = $Q; Image = ''; Checked = (Get-Date).ToString('s') }); return }
-    $clean = { param($h) $h = "$h" -replace '(?is)<span[^>]*display:\s*none[^>]*>.*?</span>', '' -replace '<[^>]+>', ' '; ([Net.WebUtility]::HtmlDecode($h) -replace '\s+', ' ').Trim() }
-    $ext = if ($ii.thumburl -match '\.png(\?|$)') { 'png' } else { 'jpg' }
-    $wc.Headers['User-Agent'] = $agent
-    $wc.DownloadFile([string]$ii.thumburl, (Join-Path $Dir "$Q.$ext"))
-    & $save ([ordered]@{ Q = $Q; Image = "$Q.$ext"; File = [string]$file; Artist = (& $clean $ii.extmetadata.Artist.value); Licence = (& $clean $ii.extmetadata.LicenseShortName.value)
-                         Page = [string]$ii.descriptionurl; Checked = (Get-Date).ToString('s') })
+    $get = {
+        param([string]$Url, [string]$File)
+        $wc = New-Object Net.WebClient
+        $wc.Encoding = [Text.Encoding]::UTF8
+        $wc.Headers['User-Agent'] = $Agent
+        try { if ($File) { $wc.DownloadFile($Url, $File); return '' } else { return $wc.DownloadString($Url) } }
+        catch [Net.WebException] {
+            $r = $_.Exception.Response
+            if ($r -and [int]$r.StatusCode -eq 429) { $ra = 0; [void][int]::TryParse("$($r.Headers['Retry-After'])", [ref]$ra); throw "BUSY:$ra" }
+            throw
+        } finally { $wc.Dispose() }
+    }
+    try {
+        $j = (& $get "https://www.wikidata.org/w/api.php?action=wbgetclaims&format=json&property=P18&entity=$Q") | ConvertFrom-Json
+        $file = @($j.claims.P18 | ForEach-Object { $_.mainsnak.datavalue.value } | Where-Object { $_ })[0]
+        if (-not $file) { & $save ([ordered]@{ Q = $Q; Image = ''; Checked = (Get-Date).ToString('s') }); return 'Done' }
+        $c = (& $get ('https://commons.wikimedia.org/w/api.php?action=query&format=json&prop=imageinfo&iiprop=url|extmetadata&iiurlwidth=330&titles=' + [Uri]::EscapeDataString("File:$file"))) | ConvertFrom-Json
+        $ii = @(@($c.query.pages.PSObject.Properties)[0].Value.imageinfo)[0]
+        if (-not $ii -or -not $ii.thumburl) { & $save ([ordered]@{ Q = $Q; Image = ''; Checked = (Get-Date).ToString('s') }); return 'Done' }
+        $clean = { param($h) $h = "$h" -replace '(?is)<span[^>]*display:\s*none[^>]*>.*?</span>', '' -replace '<[^>]+>', ' '; ([Net.WebUtility]::HtmlDecode($h) -replace '\s+', ' ').Trim() }
+        $ext = if ($ii.thumburl -match '\.png(\?|$)') { 'png' } elseif ($ii.thumburl -match '\.webp(\?|$)') { 'webp' } else { 'jpg' }
+        & $get ([string]$ii.thumburl) (Join-Path $Dir "$Q.$ext") | Out-Null
+        & $save ([ordered]@{ Q = $Q; Image = "$Q.$ext"; File = [string]$file; Artist = (& $clean $ii.extmetadata.Artist.value); Licence = (& $clean $ii.extmetadata.LicenseShortName.value)
+                             Page = [string]$ii.descriptionurl; Checked = (Get-Date).ToString('s') })
+        return 'Done'
+    } catch {
+        if ("$($_.Exception.Message)" -match '^BUSY:(\d+)') { return "Busy:$($Matches[1])" }
+        throw
+    }
 }
 
-function Start-PhotoLookup($Person) {
-    <# Looks for a passenger's photo in the background, unless it's turned off, already known or already being fetched. #>
-    if ($script:Settings.Photos -eq 'False') { return $false }
+# Photos are fetched one at a time from a queue, a second apart, so Wikimedia isn't asked too much at once.
+# The passenger you pick goes to the front; everyone else with a photo is fetched in the background once.
+$script:PhotoQueue = New-Object System.Collections.Generic.List[string]   # passenger ids
+$script:PhotoNextAt = [datetime]::MinValue
+$script:PhotoWait = 0          # seconds to wait after Wikimedia says it's busy (doubles each time)
+$script:PhotoTries = @{}       # Q -> failed tries this session (gives up after 3 until the app is started again)
+$script:PhotoBad = @{}         # Q -> $true when Commons had no usable photo (so With a picture doesn't count them)
+$script:PhotoAgent = 'TitanicPassengerExplorer/1.00 (https://github.com/jason4bury/Titanic-Passenger-Explorer; Windows desktop app)'
+
+function Test-PhotosOn { return ($script:Settings.Photos -ne 'False') }
+
+function Read-PhotoBad {
+    <# Passengers whose photo is known not to be usable (from the cache), so the With a picture count is honest. #>
+    $script:PhotoBad = @{}
+    if (-not (Test-Path -LiteralPath $script:PhotosDir)) { return }
+    foreach ($f in Get-ChildItem -LiteralPath $script:PhotosDir -Filter 'Q*.json' -ErrorAction SilentlyContinue) {
+        try { $o = Get-Content -LiteralPath $f.FullName -Raw -Encoding UTF8 | ConvertFrom-Json; if (-not $o.Image) { $script:PhotoBad[$f.BaseName] = $true } } catch { }
+    }
+}
+
+function Test-HasPhoto([string]$Id) {
+    <# A Commons photo is expected (or already here) for this passenger. #>
+    $q = $script:WikiIds[$Id]
+    return [bool]($q -and $script:WikiPhoto.ContainsKey($Id) -and -not $script:PhotoBad.ContainsKey($q))
+}
+
+function Start-PhotoLookup($Person, [switch]$Background) {
+    <# Puts a passenger's photo in the queue (at the front, unless -Background). Returns $true if it was queued. #>
+    if (-not (Test-PhotosOn)) { return $false }
     $q = $script:WikiIds[$Person.Id]
-    if (-not $q -or $script:PhotoJobs.ContainsKey($q) -or (Test-PhotoChecked $q)) { return $false }
-    $ps = [PowerShell]::Create()
-    [void]$ps.AddScript($script:PhotoWork.ToString()).AddArgument($q).AddArgument($script:PhotosDir).AddArgument([string]$env:TPE_PHOTO_MOCK)
-    $script:PhotoJobs[$q] = @{ PS = $ps; Handle = $ps.BeginInvoke(); Id = $Person.Id }
+    if (-not $q -or (Test-PhotoChecked $q) -or [int]$script:PhotoTries[$q] -ge 3) { return $false }
+    if ($script:PhotoJobs.ContainsKey($q)) { return $true }
+    [void]$script:PhotoQueue.Remove($Person.Id)
+    if ($Background) { $script:PhotoQueue.Add($Person.Id) } else { $script:PhotoQueue.Insert(0, $Person.Id) }
     if (-not $script:PhotoTimer.IsEnabled) { $script:PhotoTimer.Start() }
+    if (-not $Background -and -not $script:PhotoJobs.Count) { Complete-PhotoLookup }   # start it now if nothing else is being fetched
     return $true
 }
 
+function Start-PhotoPrefetch {
+    <# Queues every passenger with a Commons photo that isn't here yet, so the list shows them without clicking. #>
+    if (-not (Test-PhotosOn) -or $env:TPE_NO_PREFETCH) { return 0 }
+    $n = 0
+    foreach ($p in $script:People) { if ((Test-HasPhoto $p.Id) -and (Start-PhotoLookup $p -Background)) { $n++ } }
+    return $n
+}
+
+function Test-PhotoQueued([string]$Id) {
+    $q = $script:WikiIds[$Id]
+    return [bool]($q -and ($script:PhotoJobs.ContainsKey($q) -or $script:PhotoQueue.Contains($Id)))
+}
+
 function Complete-PhotoLookup {
-    <# The timer: shows each photo that has arrived. #>
+    <# The timer: shows each photo that has arrived, then starts the next one in the queue. #>
     foreach ($q in @($script:PhotoJobs.Keys)) {
         $job = $script:PhotoJobs[$q]
         if (-not $job.Handle.IsCompleted) { continue }
-        try { [void]$job.PS.EndInvoke($job.Handle); if ($job.PS.HadErrors) { Write-AppLog "Photo lookup for $q`: $($job.PS.Streams.Error[0])" } }
-        catch { Write-AppLog "Photo lookup for $q failed (no internet?): $($_.Exception.Message)" }
+        $result = ''
+        try {
+            $result = "$(@($job.PS.EndInvoke($job.Handle))[-1])"
+            if ($job.PS.HadErrors) { $result = 'Error'; Write-AppLog "Photo lookup for $q`: $($job.PS.Streams.Error[0])" }
+        } catch { $result = 'Error'; Write-AppLog "Photo lookup for $q failed (no internet?): $($_.Exception.Message)" }
         $job.PS.Dispose()
         $script:PhotoJobs.Remove($q)
         $p = $script:ById[$job.Id]
+        if ($result -match '^Busy:(\d+)') {
+            # Wikimedia asked us to slow down: wait (as long as it says, or longer each time), then try again
+            $script:PhotoWait = [Math]::Min(300, [Math]::Max([int]$Matches[1], [Math]::Max(10, $script:PhotoWait * 2)))
+            if ($env:TPE_PHOTO_MOCK) { $script:PhotoWait = 1 }
+            $script:PhotoNextAt = (Get-Date).AddSeconds($script:PhotoWait)
+            Write-AppLog "Wikimedia is busy; waiting $($script:PhotoWait)s before the next photo."
+            if ($p -and -not $script:PhotoQueue.Contains($p.Id)) { $script:PhotoQueue.Insert(0, $p.Id) }
+            continue
+        }
+        $script:PhotoWait = 0
+        if ($result -ne 'Done') { $script:PhotoTries[$q] = 1 + [int]$script:PhotoTries[$q] }
+        elseif ($p -and $script:WikiPhoto.ContainsKey($p.Id)) {
+            # Make sure the photo can be shown; if it can't (or there's none now), don't promise one
+            $op = Get-OnlinePhoto $p
+            if (-not $op -or -not (Get-ImageBrush $op.Path)) {
+                $script:PhotoBad[$q] = $true
+                $j = Join-Path $script:PhotosDir "$q.json"
+                if ($op) { [IO.File]::WriteAllText($j, ([ordered]@{ Q = $q; Image = ''; Checked = (Get-Date).ToString('s'); Note = "The photo couldn't be shown" } | ConvertTo-Json), (New-Object Text.UTF8Encoding $false)) }
+            }
+        }
         if ($p) { Update-Row $p; if ((Get-SelectedPerson) -and (Get-SelectedPerson).Id -eq $p.Id) { Show-DetailPicture $p } }
     }
-    if (-not $script:PhotoJobs.Count) { $script:PhotoTimer.Stop() }
+    if (-not $script:PhotoJobs.Count -and $script:PhotoQueue.Count -and (Get-Date) -ge $script:PhotoNextAt) {
+        while ($script:PhotoQueue.Count) {
+            $id = $script:PhotoQueue[0]; $script:PhotoQueue.RemoveAt(0)
+            $q = $script:WikiIds[$id]
+            if (-not $q -or (Test-PhotoChecked $q) -or -not (Test-PhotosOn)) { continue }
+            $ps = [PowerShell]::Create()
+            [void]$ps.AddScript($script:PhotoWork.ToString()).AddArgument($q).AddArgument($script:PhotosDir).AddArgument([string]$env:TPE_PHOTO_MOCK).AddArgument($script:PhotoAgent)
+            $script:PhotoJobs[$q] = @{ PS = $ps; Handle = $ps.BeginInvoke(); Id = $id }
+            $script:PhotoNextAt = (Get-Date).AddMilliseconds($(if ($env:TPE_PHOTO_MOCK) { 50 } else { 1000 }))
+            $sel = Get-SelectedPerson
+            if ($sel -and $sel.Id -eq $id) { Show-DetailPicture $sel }
+            break
+        }
+    }
+    if (-not $script:PhotoJobs.Count -and -not $script:PhotoQueue.Count) { $script:PhotoTimer.Stop() }
 }
 
 function Remove-PictureFile([string]$Name) {
@@ -958,7 +1051,7 @@ STYLES
     <TextBlock Text="The look is used the next time the app starts." Foreground="{Soft}" FontSize="12" Margin="0,10,0,0"/>
     <TextBlock Text="Photos" Style="{StaticResource Section}"/>
     <CheckBox x:Name="StPhotos" Content="Look up passengers' photos online (Wikimedia Commons)" Margin="0,4,0,0"/>
-    <TextBlock Text="When you pick a passenger who has a photo on Wikimedia Commons, it's fetched and kept on this PC. Only the passenger's Wikidata number is sent, nothing about you. Turn it off to use the app without the internet." Foreground="{Soft}" FontSize="12" TextWrapping="Wrap" Margin="28,6,0,0"/>
+    <TextBlock Text="The photos of passengers who have one on Wikimedia Commons (about a hundred) are fetched once, in the background, and kept on this PC. Only the passenger's Wikidata number is sent, nothing about you. Turn it off to use the app without the internet." Foreground="{Soft}" FontSize="12" TextWrapping="Wrap" Margin="28,6,0,0"/>
     <DockPanel Margin="0,18,0,0">
       <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
         <Button x:Name="BtnSave" Content="Save" Style="{StaticResource Accent}" MinWidth="90" IsDefault="True"/>
@@ -986,6 +1079,7 @@ function Show-Settings {
             $script:Settings.Photos = if ($f.StPhotos.IsChecked) { 'True' } else { 'False' }
             Save-AppSetting
             $script:RowCache = @{}
+            if (Test-PhotosOn) { [void](Start-PhotoPrefetch) } else { $script:PhotoQueue.Clear() }
             Show-People -Keep
             $f.StMessage.Foreground = Get-Brush 'Good'
             $f.StMessage.Text = if ($script:Settings.Look -ne $script:StartLook) { 'Saved. The new look is used the next time the app starts.' } else { 'Saved.' }
@@ -1479,7 +1573,7 @@ function Get-Picked {
     $on = @($script:OnlyOptions | Where-Object { $script:Only[$_.Key] } | ForEach-Object { $_.Key })
     $keys = @($script:OnlyOptions | ForEach-Object { $_.Key })
     $counts = @{}; foreach ($k in $keys) { $counts[$k] = 0 }
-    $photos = [bool]$script:Settings.Photos
+    $photos = Test-PhotosOn
     $out = New-Object System.Collections.ArrayList
     foreach ($p in $script:People) {
         if (-not (Test-InPanel $p $script:Panel)) { continue }
@@ -1487,7 +1581,7 @@ function Get-Picked {
         # Inline rather than Test-Only for each tick: this runs for every passenger on every change
         $f = $p.OnlyFlags
         $m = $script:Marks[$p.Id]
-        $f['Picture'] = [bool](($m -and $m.Picture) -or ($photos -and $script:WikiPhoto.ContainsKey($p.Id)))
+        $f['Picture'] = [bool](($m -and $m.Picture) -or ($photos -and (Test-HasPhoto $p.Id)))
         $keep = $true
         foreach ($k in $keys) {
             if ($f[$k]) { $counts[$k]++ } elseif ($on -contains $k) { $keep = $false }
@@ -1708,7 +1802,7 @@ function Show-DetailPicture($Person) {
         $ui.DtCreditText.Text = 'Photo: ' + ((@($op.Artist, $op.Licence) | Where-Object { $_ }) -join ', ') + ', Wikimedia Commons'
         $ui.DtCreditLink.NavigateUri = $(if ($op.Page -match '^https://') { [Uri]$op.Page } else { $null })
         $ui.DtCredit.Visibility = 'Visible'
-    } elseif (-not $own -and $q -and $script:PhotoJobs.ContainsKey($q)) {
+    } elseif (-not $own -and (Test-PhotoQueued $Person.Id)) {
         $ui.DtCreditText.Text = 'Looking for a photo...'; $ui.DtCreditLink.NavigateUri = $null; $ui.DtCredit.Visibility = 'Visible'
     } else { $ui.DtCredit.Visibility = 'Collapsed' }
 }
@@ -2037,7 +2131,9 @@ try {
     $window.Add_ContentRendered({
             Invoke-Safely {
                 Initialize-Panel
+                Read-PhotoBad
                 Show-People
+                [void](Start-PhotoPrefetch)
                 if ($env:TPE_TEST_HOOK) { . $env:TPE_TEST_HOOK }
             }
         })

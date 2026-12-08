@@ -19,7 +19,7 @@ Titanic Passenger Explorer is a PowerShell/WPF tool for exploring the passenger 
 - **Passenger details**: the fare in pounds and in the old money of the time (pounds, shillings and pence), the date they boarded, everyone else on the same ticket, one click away, and a link to their Wikipedia page for the 110 well-known passengers who have one.
 - **Stats**: who survived, drawn as bars: by class, women and men, age, class and sex together, and port. The stats follow whatever you've picked, so you can look at, say, third-class passengers from Queenstown.
 - **My people**: star anyone (a relative, someone from your town), keep notes on them, saved as you type, and add a picture of them.
-- **Photos**: 99 well-known passengers have a photo on Wikimedia Commons. The app fetches it the first time you look at them, keeps a copy, and shows who took it, its licence and a link to its Commons page. Everyone else gets a plain outline unless you add your own picture.
+- **Photos**: 99 well-known passengers have a photo on Wikimedia Commons. The first time the app runs it fetches them in the background, one a second (about two minutes; whoever you pick goes first), keeps a copy so they show straight away after that, and shows who took it, its licence and a link to its Commons page. Everyone else gets a plain outline unless you add your own picture.
 - **Export and backups**: the people shown, everyone, or just your people as a spreadsheet; your stars, notes and pictures as one zip you can restore.
 - **Light, dark or the same as Windows**, slim scroll bars, Help (F1) and About.
 
@@ -75,7 +75,7 @@ Double-click **Build.cmd** in the repo folder. It reads `build.json`, checks eve
 
 **Settings** has the look (Light, Dark or the same as Windows) and **Look up passengers' photos online**, which is on to start with.
 
-**Privacy:** when photos are on and you open a passenger who has one, the app asks Wikidata and Wikimedia Commons for it. All it sends is that person's Wikidata number (such as Q430672); nothing about you, your notes or your pictures leaves your PC. Turn the tick off and the app never goes online.
+**Privacy:** when photos are on, the app asks Wikidata and Wikimedia Commons for each passenger's photo that it doesn't have yet. All it sends is that person's Wikidata number (such as Q430672); nothing about you, your notes or your pictures leaves your PC. Turn the tick off and the app never goes online.
 
 ### Data credit
 
@@ -85,7 +85,7 @@ The passenger list is `data\titanic3.csv`, the **titanic3** data set: *Data obta
 - **Passengers only:** the crew aren't in it, so the numbers here (1,309 people, 500 survivors) differ from the totals for everyone aboard.
 - Some details are missing (263 ages, most cabins, many lifeboats), and researchers have corrected some since 1999. An age shown as "about" was an estimate in the list. Fares are for the whole ticket, so people sharing a ticket show the same fare.
 
-**Photos:** `data\wikidata.json` links 1,066 passengers to their [Wikidata](https://www.wikidata.org/) entries, matched through the Encyclopedia Titanica numbers Wikidata keeps, and checked on name, sex and age. It also notes which of them have a Commons photo (99) and an English Wikipedia page (110), so the ticks work without the internet. Wikidata is CC0 (public domain). No photos are in the repo or the release: each one is fetched from Wikimedia Commons when you first look, and keeps its own licence, shown under it with a link to its Commons page.
+**Photos:** `data\wikidata.json` links 1,066 passengers to their [Wikidata](https://www.wikidata.org/) entries, matched through the Encyclopedia Titanica numbers Wikidata keeps, and checked on name, sex and age. It also notes which of them have a Commons photo (99) and an English Wikipedia page (110), so the ticks work without the internet. Wikidata is CC0 (public domain). No photos are in the repo or the release: each one is fetched from Wikimedia Commons (a 330-pixel copy, one of its standard sizes) the first time the app runs, and keeps its own licence, shown under it with a link to its Commons page.
 
 This app has no logos or film artwork, and isn't linked with Encyclopedia Titanica, Wikimedia, White Star Line or any Titanic film.
 
