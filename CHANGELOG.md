@@ -6,6 +6,11 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.01] - 2026-12-25
+
+### Changed
+- **Help** now names every button: Star this passenger.
+
 ## [1.00] - 2026-12-07
 First release.
 

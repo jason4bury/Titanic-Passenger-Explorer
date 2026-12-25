@@ -37,7 +37,7 @@ $ErrorActionPreference = 'Stop'
 # The version lives here and in CHANGELOG.md; Build.cmd stops if they disagree.
 # Two-digit minor: 1.00, 1.01 ... 1.10. The release folder is "Titanic Passenger Explorer v<version>".
 $script:AppName     = 'Titanic Passenger Explorer'
-$script:AppVersion  = '1.00'
+$script:AppVersion  = '1.01'
 $script:Description = 'PowerShell/WPF tool for exploring the passenger list of RMS Titanic'
 $script:Copyright   = 'Copyright (c) 2026 Jason Rhodes'
 $script:RepoUrl     = 'https://github.com/jason4bury/Titanic-Passenger-Explorer'
@@ -560,7 +560,7 @@ A PASSENGER'S DETAILS
 Pick someone to see everything the list says about them: what happened to them, their class, age, where and when they boarded, their ticket and fare (in pounds and in the old money of the time: pounds, shillings and pence), their cabin if it's known, the family they had aboard and who else was on the same ticket. Click a name under On the same ticket to go to that person. For the 110 well-known passengers with a page on English Wikipedia, Read about them on Wikipedia opens it in your web browser.
 
 MY PEOPLE: STARS, NOTES AND PICTURES
-Click the star on a row (or press Space) to star someone, for example a relative or someone from your town. Notes are saved as you type.
+Click the star on a row (or press Space) to star someone, for example a relative or someone from your town. Star this passenger, above the notes in their details, does the same. Notes are saved as you type.
 The passenger list has no photos, so you can add your own: pick someone and click Add a picture... (or the round outline next to their name), then choose a photo from your PC, such as one from a family album or one you're allowed to use. The top middle of it is shown in a circle, in the details and in the list. Clear picture takes it off. Your copy is kept in the app's own folder, so moving or deleting the original doesn't matter.
 Starred people, people with notes and people with pictures are in the My people tab.
 
