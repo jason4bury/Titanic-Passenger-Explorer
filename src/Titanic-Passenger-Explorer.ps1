@@ -37,7 +37,7 @@ $ErrorActionPreference = 'Stop'
 # The version lives here and in CHANGELOG.md; Build.cmd stops if they disagree.
 # Two-digit minor: 1.00, 1.01 ... 1.10. The release folder is "Titanic Passenger Explorer v<version>".
 $script:AppName     = 'Titanic Passenger Explorer'
-$script:AppVersion  = '1.01'
+$script:AppVersion  = '1.02'
 $script:Description = 'PowerShell/WPF tool for exploring the passenger list of RMS Titanic'
 $script:Copyright   = 'Copyright (c) 2026 Jason Rhodes'
 $script:RepoUrl     = 'https://github.com/jason4bury/Titanic-Passenger-Explorer'
@@ -565,7 +565,7 @@ The passenger list has no photos, so you can add your own: pick someone and clic
 Starred people, people with notes and people with pictures are in the My people tab.
 
 PHOTOS FROM WIKIMEDIA COMMONS
-About 1,066 passengers are linked to Wikidata, and about a hundred of them have a photo on Wikimedia Commons, mostly well-known first-class passengers. The first time the app runs, it fetches them quietly in the background, one a second, so they're in the list without clicking anyone (it takes about two minutes; the passenger you pick goes to the front). While they come, the bottom of the window says Loading pictures, with how many are done and a bar; it says All 99 pictures loaded when they're all here, then goes away. Each is fetched once and kept on this PC, and shown with its author and licence; click that line to open the photo's page. Only the passenger's Wikidata number and the photo's name are sent, nothing about you. A picture of your own always comes first. Settings can turn the online photos off; without the internet the app works just the same, only without them.
+About 1,066 passengers are linked to Wikidata, and about a hundred of them have a photo on Wikimedia Commons, mostly well-known first-class passengers. The first time the app runs, it fetches them quietly in the background, one a second, so they're in the list without clicking anyone (it takes about two minutes; the passenger you pick goes to the front). While they come, the bottom of the window says Loading pictures, with how many are done and a bar; it says All 99 pictures loaded when they're all here, then goes away. Each is fetched once and kept on this PC, and shown with its author and licence; click that line to open the photo's page. Only the passenger's Wikidata number and the photo's name are sent, nothing about you. A picture of your own always comes first. Settings can turn the online photos off; without the internet the app works just the same, only without them. If Wikimedia doesn't answer within 15 seconds, the app stops waiting for that photo and says so at the bottom of the window.
 
 STATS
 Stats (Ctrl+T) shows how many survived, drawn as bars: everyone, by class, women and men, by age, class and sex together, and by port. It counts the people picked on the left and with the find boxes and filters, so you can see, say, the survival of third-class passengers from Queenstown. Show list goes back.
@@ -887,16 +887,28 @@ $script:PhotoWork = {
     }
     [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
     $get = {
+        # Wikimedia gets 15 seconds to answer, and 15 seconds between pieces of the reply, so a server
+        # that never answers can't hold up the queue. Throws 'TIMEOUT:<host>' when it doesn't.
         param([string]$Url, [string]$File)
-        $wc = New-Object Net.WebClient
-        $wc.Encoding = [Text.Encoding]::UTF8
-        $wc.Headers['User-Agent'] = $Agent
-        try { if ($File) { $wc.DownloadFile($Url, $File); return '' } else { return $wc.DownloadString($Url) } }
-        catch [Net.WebException] {
-            $r = $_.Exception.Response
+        $req = [Net.HttpWebRequest]::Create($Url)
+        $req.UserAgent = $Agent
+        $req.Timeout = 15000; $req.ReadWriteTimeout = 15000
+        try {
+            $resp = $req.GetResponse()
+            try {
+                $in = $resp.GetResponseStream()
+                if ($File) { $fs = [IO.File]::Create($File); try { $in.CopyTo($fs) } finally { $fs.Dispose() }; return '' }
+                return (New-Object IO.StreamReader($in, [Text.Encoding]::UTF8)).ReadToEnd()
+            } finally { $resp.Close() }
+        } catch {
+            if ($File -and (Test-Path -LiteralPath $File)) { Remove-Item -LiteralPath $File -Force -ErrorAction SilentlyContinue }
+            $ex = $_.Exception
+            while ($ex -and -not ($ex -is [Net.WebException])) { $ex = $ex.InnerException }
+            if ($ex -and $ex.Status -eq [Net.WebExceptionStatus]::Timeout) { throw "TIMEOUT:$(([Uri]$Url).Host)" }
+            $r = if ($ex) { $ex.Response } else { $null }
             if ($r -and [int]$r.StatusCode -eq 429) { $ra = 0; [void][int]::TryParse("$($r.Headers['Retry-After'])", [ref]$ra); throw "BUSY:$ra" }
             throw
-        } finally { $wc.Dispose() }
+        }
     }
     try {
         $j = (& $get "https://www.wikidata.org/w/api.php?action=wbgetclaims&format=json&property=P18&entity=$Q") | ConvertFrom-Json
@@ -913,6 +925,7 @@ $script:PhotoWork = {
         return 'Done'
     } catch {
         if ("$($_.Exception.Message)" -match '^BUSY:(\d+)') { return "Busy:$($Matches[1])" }
+        if ("$($_.Exception.Message)" -match '^TIMEOUT:(.*)') { return "Timeout:$($Matches[1])" }
         throw
     }
 }
@@ -924,6 +937,7 @@ $script:PhotoNextAt = [datetime]::MinValue
 $script:PhotoWait = 0          # seconds to wait after Wikimedia says it's busy (doubles each time)
 $script:PhotoTries = @{}       # Q -> failed tries this session (gives up after 3 until the app is started again)
 $script:PhotoBad = @{}         # Q -> $true when Commons had no usable photo (so With a picture doesn't count them)
+$script:PhotoTimeoutSaid = $false   # the "didn't answer within 15 seconds" line has been shown (once until a photo arrives)
 $script:PhotoAgent = 'TitanicPassengerExplorer/1.00 (https://github.com/jason4bury/Titanic-Passenger-Explorer; Windows desktop app)'
 
 function Test-PhotosOn { return ($script:Settings.Photos -ne 'False') }
@@ -1010,7 +1024,8 @@ function Complete-PhotoLookup {
         $result = ''
         try {
             $result = "$(@($job.PS.EndInvoke($job.Handle))[-1])"
-            if ($job.PS.HadErrors) { $result = 'Error'; Write-AppLog "Photo lookup for $q`: $($job.PS.Streams.Error[0])" }
+            # HadErrors is also set by an error the look-up caught itself (a time-out, or Wikimedia saying it's busy), so those answers stand
+            if ($job.PS.HadErrors -and $result -notmatch '^(Done|Busy:\d+|Timeout:.*)$') { $result = 'Error'; Write-AppLog "Photo lookup for $q`: $($job.PS.Streams.Error[0])" }
         } catch { $result = 'Error'; Write-AppLog "Photo lookup for $q failed (no internet?): $($_.Exception.Message)" }
         $job.PS.Dispose()
         $script:PhotoJobs.Remove($q)
@@ -1025,6 +1040,11 @@ function Complete-PhotoLookup {
             continue
         }
         $script:PhotoWait = 0
+        if ($result -match '^Timeout:(.*)') {
+            # Wikimedia didn't answer within 15 seconds: say so once (not for every photo), and carry on with the rest
+            Write-AppLog "Photo lookup for $q`: $($Matches[1]) didn't answer within 15 seconds."
+            if (-not $script:PhotoTimeoutSaid) { $script:PhotoTimeoutSaid = $true; Set-Status "Wikimedia didn't answer within 15 seconds, so a photo wasn't fetched. Check your connection, then pick the passenger again to try again." 'Warn' }
+        } elseif ($result -eq 'Done') { $script:PhotoTimeoutSaid = $false }
         if ($result -ne 'Done') { $script:PhotoTries[$q] = 1 + [int]$script:PhotoTries[$q] }
         elseif ($p -and $script:WikiPhoto.ContainsKey($p.Id)) {
             # Make sure the photo can be shown; if it can't (or there's none now), don't promise one

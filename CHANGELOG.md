@@ -6,6 +6,11 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.02] - 2026-12-26
+
+### Changed
+- **Photos**: if Wikimedia doesn't answer within 15 seconds, the app stops waiting for that photo and says so at the bottom of the window, instead of waiting for ever.
+
 ## [1.01] - 2026-12-25
 
 ### Changed
