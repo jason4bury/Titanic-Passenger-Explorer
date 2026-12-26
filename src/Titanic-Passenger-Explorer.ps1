@@ -37,7 +37,7 @@ $ErrorActionPreference = 'Stop'
 # The version lives here and in CHANGELOG.md; Build.cmd stops if they disagree.
 # Two-digit minor: 1.00, 1.01 ... 1.10. The release folder is "Titanic Passenger Explorer v<version>".
 $script:AppName     = 'Titanic Passenger Explorer'
-$script:AppVersion  = '1.03'
+$script:AppVersion  = '1.04'
 $script:Description = 'PowerShell/WPF tool for exploring the passenger list of RMS Titanic'
 $script:Copyright   = 'Copyright (c) 2026 Jason Rhodes'
 $script:RepoUrl     = 'https://github.com/jason4bury/Titanic-Passenger-Explorer'
@@ -1861,7 +1861,6 @@ function Show-DetailPicture($Person) {
     $ui.BtnPicture.Content = if ($own) { 'Change picture...' } else { 'Add a picture...' }
     $ui.BtnNoPicture.Visibility = if ($own) { 'Visible' } else { 'Collapsed' }
     $ui.DtPicBox.ToolTip = if ($own) { 'Your picture. Click to change it.' } elseif ($op) { 'Photo from Wikimedia Commons. Click to use a picture of your own instead.' } else { 'Add a picture of this passenger' }
-    $q = $script:WikiIds[$Person.Id]
     if ($op) {
         $ui.DtCreditText.Text = 'Photo: ' + ((@($op.Artist, $op.Licence) | Where-Object { $_ }) -join ', ') + ', Wikimedia Commons'
         $ui.DtCreditLink.NavigateUri = $(if ($op.Page -match '^https://') { [Uri]$op.Page } else { $null })

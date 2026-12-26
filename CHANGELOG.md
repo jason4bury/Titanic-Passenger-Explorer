@@ -6,6 +6,11 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.04] - 2026-12-26
+
+### Changed
+- Tidied the code: took out a leftover line in the passenger picture code that looked something up and never used it. Nothing you see changes.
+
 ## [1.03] - 2026-12-26
 
 ### Fixed
