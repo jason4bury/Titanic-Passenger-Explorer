@@ -37,7 +37,7 @@ $ErrorActionPreference = 'Stop'
 # The version lives here and in CHANGELOG.md; Build.cmd stops if they disagree.
 # Two-digit minor: 1.00, 1.01 ... 1.10. The release folder is "Titanic Passenger Explorer v<version>".
 $script:AppName     = 'Titanic Passenger Explorer'
-$script:AppVersion  = '1.02'
+$script:AppVersion  = '1.03'
 $script:Description = 'PowerShell/WPF tool for exploring the passenger list of RMS Titanic'
 $script:Copyright   = 'Copyright (c) 2026 Jason Rhodes'
 $script:RepoUrl     = 'https://github.com/jason4bury/Titanic-Passenger-Explorer'
@@ -145,7 +145,7 @@ function Test-DarkLook {
         'Dark' { return $true }
         'System' {
             try { return ([int](Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize' -Name AppsUseLightTheme -ErrorAction Stop).AppsUseLightTheme -eq 0) }
-            catch { return $false }
+            catch { return $false }  # no theme setting in the registry: use the light look
         }
         default { return $false }
     }
@@ -851,7 +851,7 @@ function Get-OnlinePhoto($Person) {
     if (-not $q) { return $null }
     $j = Join-Path $script:PhotosDir "$q.json"
     if (-not (Test-Path -LiteralPath $j)) { return $null }
-    try { $o = Get-Content -LiteralPath $j -Raw -Encoding UTF8 | ConvertFrom-Json } catch { return $null }
+    try { $o = Get-Content -LiteralPath $j -Raw -Encoding UTF8 | ConvertFrom-Json } catch { return $null }  # a damaged cache file counts as no photo
     if (-not $o.Image) { return $null }
     $path = Join-Path $script:PhotosDir ([IO.Path]::GetFileName([string]$o.Image))
     if (-not (Test-Path -LiteralPath $path)) { return $null }
@@ -862,7 +862,7 @@ function Test-PhotoChecked([string]$Q) {
     <# Looked up already? A "no photo" answer is asked again after 30 days, in case one has been added. #>
     $j = Join-Path $script:PhotosDir "$Q.json"
     if (-not (Test-Path -LiteralPath $j)) { return $false }
-    try { $o = Get-Content -LiteralPath $j -Raw -Encoding UTF8 | ConvertFrom-Json } catch { return $false }
+    try { $o = Get-Content -LiteralPath $j -Raw -Encoding UTF8 | ConvertFrom-Json } catch { return $false }  # a damaged cache file is looked up again
     if ($o.Image) { return $true }
     $when = [datetime]::MinValue
     [void][datetime]::TryParse([string]$o.Checked, $script:Inv, [Globalization.DateTimeStyles]::None, [ref]$when)
@@ -947,7 +947,7 @@ function Read-PhotoBad {
     $script:PhotoBad = @{}
     if (-not (Test-Path -LiteralPath $script:PhotosDir)) { return }
     foreach ($f in Get-ChildItem -LiteralPath $script:PhotosDir -Filter 'Q*.json' -ErrorAction SilentlyContinue) {
-        try { $o = Get-Content -LiteralPath $f.FullName -Raw -Encoding UTF8 | ConvertFrom-Json; if (-not $o.Image) { $script:PhotoBad[$f.BaseName] = $true } } catch { }
+        try { $o = Get-Content -LiteralPath $f.FullName -Raw -Encoding UTF8 | ConvertFrom-Json; if (-not $o.Image) { $script:PhotoBad[$f.BaseName] = $true } } catch { Write-AppLog "Couldn't read the photo note $($f.Name): $($_.Exception.Message)" }
     }
 }
 
