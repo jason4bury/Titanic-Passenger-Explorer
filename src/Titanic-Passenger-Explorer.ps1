@@ -37,7 +37,7 @@ $ErrorActionPreference = 'Stop'
 # The version lives here and in CHANGELOG.md; Build.cmd stops if they disagree.
 # Two-digit minor: 1.00, 1.01 ... 1.10. The release folder is "Titanic Passenger Explorer v<version>".
 $script:AppName     = 'Titanic Passenger Explorer'
-$script:AppVersion  = '1.05'
+$script:AppVersion  = '1.06'
 $script:Description = 'PowerShell/WPF tool for exploring the passenger list of RMS Titanic'
 $script:Copyright   = 'Copyright (c) 2026 Jason Rhodes'
 $script:RepoUrl     = 'https://github.com/jason4bury/Titanic-Passenger-Explorer'
@@ -545,67 +545,131 @@ function Show-About {
 #  Help
 # ---------------------------------------------------------------------------
 $script:HelpText = @'
-WHAT IT DOES
+=== Getting started
+## What it does
 Titanic Passenger Explorer lists the 1,309 passengers who sailed on RMS Titanic in April 1912: who they were, which class they travelled in, where they boarded, what they paid, and whether they survived. Nothing is needed from the internet; the list comes with the app.
-
-THE LIST
+## The list
 Each row has the passenger's class, name, who they were (woman, man, girl or boy, and their age), where they boarded and their home or where they were heading. On the right it says whether they survived (and in which lifeboat, if that's known) or were lost (and the body number, if their body was recovered).
 Names are written the way the passenger list has them: surname first, then the title and first names. A married woman is listed under her husband's name, with her own name in brackets.
+## A passenger's details
+Pick someone to see everything the list says about them: what happened to them, their class, age, where and when they boarded, their ticket and fare (in pounds and in the old money of the time: pounds, shillings and pence), their cabin if it's known, the family they had aboard and who else was on the same ticket.
+- Click a name under On the same ticket to go to that person.
+- For the 110 well-known passengers with a page on English Wikipedia, Read about them on Wikipedia opens it in your web browser.
 
-FINDING PEOPLE
-Find looks for all the words you type in names, tickets, cabins, homes and destinations, lifeboats and your notes. Surname shows only the people with that surname (and married women whose maiden name it was). Each box has a Clear button.
-Narrow it down, on the left, has Women and men and Age, then Only show people: tick any of With a picture, Body recovered, Has a Wikipedia page and Cabin known. The number beside each tick is how many of the people picked so far it would show; tick more than one and only people who fit all of them are shown. Below that, the list narrows it to one class, one port (Southampton, Cherbourg or Queenstown) or one lifeboat. The tabs show everyone, the survivors, the people who were lost and My people (the ones you've starred or written notes about). Sort is beside Find my surname. Clear all puts everything back, ticks included.
-
-A PASSENGER'S DETAILS
-Pick someone to see everything the list says about them: what happened to them, their class, age, where and when they boarded, their ticket and fare (in pounds and in the old money of the time: pounds, shillings and pence), their cabin if it's known, the family they had aboard and who else was on the same ticket. Click a name under On the same ticket to go to that person. For the 110 well-known passengers with a page on English Wikipedia, Read about them on Wikipedia opens it in your web browser.
-
-MY PEOPLE: STARS, NOTES AND PICTURES
-Click the star on a row (or press Space) to star someone, for example a relative or someone from your town. Star this passenger, above the notes in their details, does the same. Notes are saved as you type.
-The passenger list has no photos, so you can add your own: pick someone and click Add a picture... (or the round outline next to their name), then choose a photo from your PC, such as one from a family album or one you're allowed to use. The top middle of it is shown in a circle, in the details and in the list. Clear picture takes it off. Your copy is kept in the app's own folder, so moving or deleting the original doesn't matter.
-Starred people, people with notes and people with pictures are in the My people tab.
-
-PHOTOS FROM WIKIMEDIA COMMONS
-About 1,066 passengers are linked to Wikidata, and about a hundred of them have a photo on Wikimedia Commons, mostly well-known first-class passengers. The first time the app runs, it fetches them quietly in the background, one a second, so they're in the list without clicking anyone (it takes about two minutes; the passenger you pick goes to the front). While they come, the bottom of the window says Loading pictures, with how many are done and a bar; it says All 99 pictures loaded when they're all here, then goes away. Each is fetched once and kept on this PC, and shown with its author and licence; click that line to open the photo's page. Only the passenger's Wikidata number and the photo's name are sent, nothing about you. A picture of your own always comes first. Settings can turn the online photos off; without the internet the app works just the same, only without them. If Wikimedia doesn't answer within 15 seconds, the app stops waiting for that photo and says so at the bottom of the window.
-
-STATS
+=== Finding people
+## Find and surname
+- Find looks for all the words you type in names, tickets, cabins, homes and destinations, lifeboats and your notes.
+- Surname shows only the people with that surname (and married women whose maiden name it was).
+- Each box has a Clear button.
+## Narrow it down
+On the left, Narrow it down has Women and men and Age, then Only show people: tick any of With a picture, Body recovered, Has a Wikipedia page and Cabin known. The number beside each tick is how many of the people picked so far it would show; tick more than one and only people who fit all of them are shown.
+- Below that, the list narrows it to one class, one port (Southampton, Cherbourg or Queenstown) or one lifeboat.
+- The tabs show everyone, the survivors, the people who were lost and My people (the ones you've starred or written notes about).
+- Sort is beside Find my surname. Clear all puts everything back, ticks included.
+## Stats
 Stats (Ctrl+T) shows how many survived, drawn as bars: everyone, by class, women and men, by age, class and sex together, and by port. It counts the people picked on the left and with the find boxes and filters, so you can see, say, the survival of third-class passengers from Queenstown. Show list goes back.
 
-EXPORT AND BACKUPS
-Export... saves the people shown, everyone, or just your people as a spreadsheet (CSV, opens in Excel). Backup... saves your stars, notes and pictures as one zip file, and Restore a backup puts one back (what you had is saved first in the Backups folder, just in case).
+=== My people
+## Stars and notes
+Click the star on a row (or press Space) to star someone, for example a relative or someone from your town. Star this passenger, above the notes in their details, does the same. Notes are saved as you type.
+## Your own pictures
+The passenger list has no photos, so you can add your own: pick someone and click Add a picture... (or the round outline next to their name), then choose a photo from your PC, such as one from a family album or one you're allowed to use. The top middle of it is shown in a circle, in the details and in the list. Clear picture takes it off. Your copy is kept in the app's own folder, so moving or deleting the original doesn't matter.
+Starred people, people with notes and people with pictures are in the My people tab.
+## Photos from Wikimedia Commons
+About 1,066 passengers are linked to Wikidata, and about a hundred of them have a photo on Wikimedia Commons, mostly well-known first-class passengers.
+- The first time the app runs, it fetches them quietly in the background, one a second, so they're in the list without clicking anyone (it takes about two minutes; the passenger you pick goes to the front).
+- While they come, the bottom of the window says Loading pictures, with how many are done and a bar; it says All 99 pictures loaded when they're all here, then goes away.
+- Each is fetched once and kept on this PC, and shown with its author and licence; click that line to open the photo's page.
+- Only the passenger's Wikidata number and the photo's name are sent, nothing about you. A picture of your own always comes first.
+- Settings can turn the online photos off; without the internet the app works just the same, only without them.
+- If Wikimedia doesn't answer within 15 seconds, the app stops waiting for that photo and says so at the bottom of the window.
 
-SETTINGS
+=== More
+## Export and backups
+- Export... saves the people shown, everyone, or just your people as a spreadsheet (CSV, opens in Excel).
+- Backup... saves your stars, notes and pictures as one zip file, and Restore a backup puts one back (what you had is saved first in the Backups folder, just in case).
+## Settings
 Settings has the look (Light, Dark or the same as Windows, used from the next start) and the online photos on or off. Settings stays open after Save; Close shuts it.
-
-ABOUT THE PASSENGER LIST
+## About the passenger list
 The list is titanic3 from the Vanderbilt University Department of Biostatistics (data obtained from http://hbiostat.org/data courtesy of the Vanderbilt University Department of Biostatistics). Thomas Cason put it together from Encyclopedia Titanica as it stood in 1999. It covers passengers only, not the crew. Ages, lifeboats and other details are missing for some people, and researchers have corrected some details since 1999. An age shown as "about" was an estimate in the list. Fares are what the whole ticket cost, so people sharing a ticket show the same fare.
-
-WHERE YOUR NOTES ARE KEPT
+## Where your notes are kept
 Your stars, notes and pictures are kept on this PC in %APPDATA%\Titanic Passenger Explorer: notes.json, settings.json, the Pictures folder (your pictures), the Photos folder (photos fetched from Wikimedia Commons) and the Backups folder. About shows the full path. Nothing is sent anywhere.
 '@
 
 function Show-Help {
+    <# Help, one page per topic (buttons along the top). -Topic opens a page, such as More. #>
+    param([string]$Topic = 'Getting started', $Owner = $script:Window)
     $x = @'
 <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Width="720" Height="660" ShowInTaskbar="False" WindowStartupLocation="CenterOwner"
-        FontFamily="Segoe UI" FontSize="13.5" Background="{Card}" Foreground="{Ink}">
+        Width="1100" Height="880" ShowInTaskbar="False" WindowStartupLocation="CenterOwner"
+        FontFamily="Segoe UI" FontSize="14.5" Background="{Card}" Foreground="{Ink}">
   <Window.Resources>
 STYLES
   </Window.Resources>
-  <DockPanel Margin="22,18,22,16">
+  <DockPanel Margin="24,18,24,16">
+    <WrapPanel x:Name="HelpTabs" DockPanel.Dock="Top" Margin="0,0,0,14"/>
     <Button x:Name="HelpClose" DockPanel.Dock="Bottom" Content="Close" HorizontalAlignment="Right" MinWidth="80" Margin="0,14,0,0" IsCancel="True" IsDefault="True"/>
-    <ScrollViewer VerticalScrollBarVisibility="Auto"><TextBlock x:Name="HelpText" TextWrapping="Wrap" LineHeight="21" Margin="0,0,10,0"/></ScrollViewer>
+    <Border BorderBrush="{Line}" BorderThickness="0,1,0,0" Padding="0,10,0,0">
+      <ScrollViewer x:Name="HelpScroll" VerticalScrollBarVisibility="Auto"><StackPanel x:Name="HelpHost" Margin="0,0,14,0" MaxWidth="880" HorizontalAlignment="Left"/></ScrollViewer>
+    </Border>
   </DockPanel>
 </Window>
 '@
-    $w = New-XamlWindow $x $script:Window
+    $w = New-XamlWindow $x $Owner
     $w.Title = "$script:AppName Help"
-    $tb = $w.FindName('HelpText')
+    $pages = [ordered]@{}
+    $name = ''
     foreach ($line in ($script:HelpText -split "`r?`n")) {
-        if ($tb.Inlines.Count) { $tb.Inlines.Add((New-Object Windows.Documents.LineBreak)) }
-        $run = New-Object Windows.Documents.Run $line
-        if ($line -cmatch '^[A-Z][A-Z ,:?'']+$') { $run.FontWeight = 'SemiBold'; $run.Foreground = Get-Brush 'Accent' }
-        $tb.Inlines.Add($run)
+        if ($line -match '^=== (.+)$') { $name = $Matches[1]; $pages[$name] = New-Object System.Collections.Generic.List[string]; continue }
+        if ($name) { $pages[$name].Add($line) }
     }
+    $state = @{ Window = $w; Pages = $pages; Host = $w.FindName('HelpHost'); Scroll = $w.FindName('HelpScroll'); Tabs = $w.FindName('HelpTabs'); Buttons = @{} }
+    $state.Show = {
+        param($st, [string]$Page)
+        $hostPanel = $st.Host
+        $hostPanel.Children.Clear()
+        foreach ($k in $st.Buttons.Keys) {
+            $b = $st.Buttons[$k]
+            if ($k -eq $Page) { $b.Style = $st.Window.FindResource('Accent') } else { $b.ClearValue([Windows.FrameworkElement]::StyleProperty) }
+        }
+        $title = New-Object Windows.Controls.TextBlock
+        $title.Text = $Page; $title.FontSize = 22; $title.FontWeight = 'SemiBold'; $title.Margin = '0,0,0,4'
+        [void]$hostPanel.Children.Add($title)
+        foreach ($line in $st.Pages[$Page]) {
+            if (-not $line.Trim()) { continue }
+            $tb = New-Object Windows.Controls.TextBlock
+            $tb.TextWrapping = 'Wrap'; $tb.LineHeight = 22
+            if ($line -match '^## (.+)$') {
+                $tb.Text = $Matches[1]; $tb.FontWeight = 'SemiBold'; $tb.FontSize = 16; $tb.Foreground = Get-Brush 'Accent'; $tb.Margin = '0,16,0,6'
+                [void]$hostPanel.Children.Add($tb); continue
+            }
+            $mark = ''
+            if ($line -match '^(\d+)\. (.+)$') { $mark = "$($Matches[1])."; $line = $Matches[2] }
+            elseif ($line -match '^- (.+)$') { $mark = [string][char]0x2022; $line = $Matches[1] }
+            if ($mark) {
+                $row = New-Object Windows.Controls.DockPanel
+                $row.Margin = '6,2,0,4'
+                $m = New-Object Windows.Controls.TextBlock
+                $m.Text = $mark; $m.Width = 26; $m.Foreground = Get-Brush 'Accent'; $m.FontWeight = 'SemiBold'; $m.LineHeight = 22
+                [Windows.Controls.DockPanel]::SetDock($m, 'Left')
+                $tb.Text = $line
+                [void]$row.Children.Add($m); [void]$row.Children.Add($tb)
+                [void]$hostPanel.Children.Add($row); continue
+            }
+            $tb.Text = $line; $tb.Margin = '0,0,0,6'
+            [void]$hostPanel.Children.Add($tb)
+        }
+        $st.Scroll.ScrollToTop()
+    }
+    foreach ($p in $pages.Keys) {
+        $b = New-Object Windows.Controls.Button
+        $b.Content = $p; $b.Margin = '0,0,8,8'; $b.MinWidth = 90; $b.Tag = @{ St = $state; Page = $p }
+        $b.Add_Click({ & $this.Tag.St.Show $this.Tag.St $this.Tag.Page })
+        $state.Buttons[$p] = $b
+        [void]$state.Tabs.Children.Add($b)
+    }
+    if (-not $pages.Contains($Topic)) { $Topic = @($pages.Keys)[0] }
+    & $state.Show $state $Topic
     $w.FindName('HelpClose').Add_Click({ [Windows.Window]::GetWindow($this).Close() })
     [void]$w.ShowDialog()
 }
